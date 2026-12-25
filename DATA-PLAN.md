@@ -202,3 +202,20 @@
   prior pattern (44-file allowlist, scan, fresh HEAD check before,
   fresh list_commits after); verified 390px probe: lines single-row,
   centred, no wrap.
+
+## Drawer version lines single spacing (2026-12-25 21:11)
+- Dayne: width good, lines single line spacing, no empty lines
+  between them. Cause found by probe: shell touch-target CSS
+  (`a[href]` min-height 2rem on coarse pointers) inflated each
+  11px line to 32px. Fix: leading 1.2 + my-0 on the three lines,
+  min-h-0 on their links (min-width kept, so the content-sized
+  drawer width is unchanged), box py-2 → py-1.5.
+- Probe 390px: pub line y19 h13, dev y32 h13, status consecutive
+  at 13px pitch — no blank row, emoji uncropped, centred,
+  single-row, branch navigator directly underneath. 1440px:
+  dev y33 h14 (12px × 1.2), same single spacing.
+- CHANGELOG entry under vD:0.1.0-1. Source-only snapshot pushed
+  to `gemquota/us` main, commit "SYNC drawer version lines
+  single spacing", fresh HEAD check before (101820b expected),
+  44-file allowlist + secret/private scan clean, fresh
+  list_commits after. No GitHub Release/tag objects.

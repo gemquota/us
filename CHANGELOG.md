@@ -22,6 +22,11 @@ snapshot of the lines ages by a commit.
 
 ## vD:0.1.0-1 — 25-12-2026 · dev 🐦
 
+- SYNC drawer version lines: single line spacing — the three
+  centred pub/dev/status lines sit consecutively with no empty
+  lines or extra vertical gaps between them (leading 1.2, no
+  inter-line margins); drawer width unchanged (Dayne,
+  25-12-2026).
 - SYNC drawer width: just wide enough to fit the longest of the
   three centred pub/dev/status lines without wrapping (the lines
   are measured live, drawer sizes to them, capped at 90vw), and

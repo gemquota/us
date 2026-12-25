@@ -10383,7 +10383,9 @@ function syncAge(iso: string | null, now: number): string {
    Versions are fork-assigned (see CHANGELOG.md): one base,
    pub vA:X.Y.Z-N, dev vD:X.Y.Z-N. The three lines are the
    drawer's top section — no drawer title above them — each
-   centred in the section with normal segment spacing and
+   centred in the section with normal segment spacing,
+   single line spacing (leading 1.2, no margins or empty
+   lines between them — Dayne, 2026-12-25) and
    never wrapping, with the branch navigator directly
    underneath (Dayne, 2026-12-25; centred, correcting an
    earlier "justified" reading). The drawer is exactly as
@@ -10425,8 +10427,13 @@ function SyncVersionLines({
       cancelled = true;
     };
   });
+  // min-h-0 overrides the shell's 2rem touch-target minimum height
+  // for links, which otherwise inflates each 11px line to 32px and
+  // reads as empty lines between them (Dayne, 2026-12-25). The
+  // 2rem minimum width stays, so the content-sized drawer width
+  // Dayne approved does not change.
   const linkClass =
-    "text-center font-semibold underline decoration-dotted underline-offset-2";
+    "min-h-0 text-center font-semibold leading-[1.2] underline decoration-dotted underline-offset-2";
   const line = (
     label: string,
     version: string,
@@ -10436,7 +10443,7 @@ function SyncVersionLines({
   ) => (
     <p
       data-sync-line
-      className="mx-auto flex w-max flex-nowrap items-baseline justify-center gap-x-1.5 whitespace-nowrap text-center font-mono text-[11px] leading-relaxed tracking-[-0.02em] min-[700px]:text-[12px]"
+      className="mx-auto my-0 flex w-max flex-nowrap items-baseline justify-center gap-x-1.5 whitespace-nowrap text-center font-mono text-[11px] leading-[1.2] tracking-[-0.02em] min-[700px]:text-[12px]"
     >
       <a
         href={repo.url}
@@ -10481,7 +10488,7 @@ function SyncVersionLines({
     <div
       ref={boxRef}
       aria-label="pub and dev versions"
-      className="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-1.5 py-2"
+      className="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-1.5 py-1.5"
     >
       {line(
         "pub 💞",
@@ -10499,7 +10506,7 @@ function SyncVersionLines({
       )}
       <p
         data-sync-line
-        className="mx-auto flex w-max flex-nowrap items-baseline justify-center gap-x-1.5 whitespace-nowrap text-center font-mono text-[11px] leading-relaxed tracking-[-0.02em] min-[700px]:text-[12px]"
+        className="mx-auto my-0 flex w-max flex-nowrap items-baseline justify-center gap-x-1.5 whitespace-nowrap text-center font-mono text-[11px] leading-[1.2] tracking-[-0.02em] min-[700px]:text-[12px]"
       >
         <span>{syncAge(data.repo.headAt, now)}</span>
         <span>{status}</span>
