@@ -73,7 +73,7 @@
   honestly while the repo has no commit. No SHA is baked into source,
   so the pushed snapshot and this Space cannot disagree about it.
 - Second push (same day, reported): Dayne's pub/dev version-line format
-  ([pub 💞 v0.1.0-1] / [dev 🐦 v0.1.0-2], fork-assigned versions, live
+  ([pub 💞 v0.1.0-1] / [dev 🐦 v0.1.0-1/D], fork-assigned versions, live
   HEAD links/dates in the drawer header) plus CHANGELOG.md added to the
   source snapshot allowlist (44 files). First push had already landed
   (81a0db6, verified by fresh GitHub read; provider added an empty
@@ -82,3 +82,18 @@
   main. README stays the provider's empty file — version lines live in
   the drawer (live) and CHANGELOG.md, since a snapshot README cannot
   carry its own commit hash.
+
+## Version scheme correction (2026-12-25)
+- Dayne: pub release = `v0.1.0-1`, dev release = `v0.1.0-1/D`.
+  Scheme: pub is `vX.Y.Z-N`; dev is the same pub base version plus a
+  `/D` suffix (`DEV_VERSION = PUB_VERSION + "/D"` in actions.ts, so
+  `getSyncState` returns pubVersion `v0.1.0-1` / devVersion
+  `v0.1.0-1/D`). CHANGELOG.md dev entry renamed to match. Version
+  labelling only — no GitHub Release objects or tags.
+- Updated source-only snapshot (same 44-file allowlist incl.
+  CHANGELOG.md, secret/private scan before push, no
+  data/therapy/inbox/drafts/secrets) pushed to `gemquota/us` main
+  with commit message "Set dev release v0.1.0-1/D (pub v0.1.0-1)",
+  after verifying HEAD was still
+  `6330d238972fa4feffbfcf396e41a9854fa196dc`. No new SHA baked into
+  source — the drawer reads `gemquota/us` HEAD live.

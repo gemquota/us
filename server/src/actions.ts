@@ -2340,11 +2340,12 @@ const FORK_REPO = {
 };
 /* Pub/dev version lines (Dayne's format): no version scheme existed
    upstream, so these are assigned in this fork, never presented as
-   upstream-declared. Suffix bumps per sync/dev change: -1 pub
-   baseline, -2 first dev change (SYNC drawer). CHANGELOG.md
-   explains the scheme; future syncs bump these constants. */
+   upstream-declared. Pub is vX.Y.Z-N; dev is the same pub base
+   version plus a /D suffix (Dayne's correction, 2026-12-25) — so
+   pub v0.1.0-1 pairs with dev v0.1.0-1/D. CHANGELOG.md explains
+   the scheme; future syncs bump the pub base and dev follows. */
 const PUB_VERSION = "v0.1.0-1";
-const DEV_VERSION = "v0.1.0-2";
+const DEV_VERSION = `${PUB_VERSION}/D`;
 /* Build provenance (DATA-PLAN.md): this fork was built from
    rissaann139/us at commit 36a0c57 "Push latest 💞 Space source",
    cloned 2026-12-25. That short SHA is the seeded last-pulled state
