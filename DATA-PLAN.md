@@ -267,3 +267,35 @@
   gemquota/us main, commit "Fix branch display, module info behind
   faint info icon", fresh HEAD check first (72cce8b expected),
   scan clean, fresh list_commits after. Ledger act_8b7be56533a6f87d.
+
+## Borderless drawer lines/module, full-width tabs, draggable divider (2026-12-25 22:17)
+- Dayne: remove pink border around the 3 version lines; branch/commits
+  module immediately beneath with no border/padding/title/ⓘ; 3 tab
+  buttons full drawer width, 0 left/right padding; draggable line
+  spacer after the module resizing it vs the next module.
+- Implemented: lines borderless (centred, single spacing, same
+  format); drawer width = longest line + 2px right border (no side
+  padding), tab row edge-to-edge flex-equal, lane content minimal
+  px-2; modules area flex column filling drawer height, branch
+  module flex-grow = branchRatio, next module (sync/log/zip)
+  flex-grow = 1-ratio, both scroll internally; divider pointer drag
+  (touch+mouse, touch-none, pointer capture) + arrow keys, clamped
+  so neither module collapses (branch ≥130px-ish, next ≥160px-ish),
+  ratio persisted per device in localStorage
+  (`sync-drawer-branch-ratio`, default 0.52) and restored on reopen.
+  Close × moved to divider right end. Branches-module info text
+  dropped from UI per spec (other modules keep faint ⓘ).
+- Source-only snapshot pushed to `gemquota/us` main, commit
+  "Borderless drawer lines/module, full-width tabs, draggable module
+  divider", fresh HEAD check first (a5eb0e0 expected), allowlist +
+  secret/private scan, fresh list_commits after. No GitHub
+  Release/tag objects. 💞/💞🐦/rissaann139/us untouched, Riss's Muse
+  not contacted.
+- Additions same build (22:21): Sync button + Sync log combined into
+  ONE module below the divider (button h-8 = tab height, full drawer
+  width, 0 side padding, faint ⓘ overlaying its right corner with
+  sync+log info merged; log scrolls inside module). Download source
+  zip removed from UI entirely (module/button/info/mutation/icon);
+  server `downloadSourceZip` action stays unexposed. Commit message:
+  "Borderless drawer, full-width tabs/sync button, draggable divider,
+  drop source zip".

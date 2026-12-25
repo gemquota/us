@@ -22,6 +22,36 @@ snapshot of the lines ages by a commit.
 
 ## vD:0.1.0-1 — 25-12-2026 · dev 🐦
 
+- Borderless drawer lines/module, full-width tabs, draggable
+  module divider (Dayne, 25-12-2026): the pink border/pill
+  around the three version lines is gone (lines stay centred,
+  single-spaced, same format/links, no background). Immediately
+  beneath them the branch/commits module has no border, no
+  padding, no "Branches & history" title and no ⓘ button (that
+  module's info text left the UI; the other modules keep their
+  faint ⓘ panels). The three tab buttons (Branches | 💞 commits
+  | 🐦 commits) span the drawer's full width edge to edge with
+  0 left/right padding, flexing equally; lane/commit content
+  below keeps only minimal px-2 so text doesn't touch the
+  drawer edges. After the module, a horizontal line spacer with
+  a grab handle can be dragged up/down (touch/mouse pointer
+  events, arrow keys too) to resize the branch module vs the
+  next module (Sync button + Sync log + source zip): the
+  modules area is a flex column filling the drawer height, the
+  drag adjusts the branch module's share, each module scrolls
+  internally, bounds keep both usable, and the chosen split
+  persists per device (localStorage) across reopen. The drawer
+  close × moved onto the right end of the divider line. Below
+  the divider, the Sync button and Sync log are now ONE combined
+  module: the button is the same height as the tab buttons
+  above (h-8), full drawer width, 0 left/right padding
+  edge-to-edge, with the combined module's faint ⓘ overlaying
+  its right corner (sync + log info merged into that one
+  panel); the log minicards scroll inside the module below it.
+  The Download source zip option is removed from the UI
+  entirely — git supersedes it (the server action stays,
+  unexposed; no UI entry point remains).
+
 - Branch display fix + module info behind faint ⓘ + equivalent
   app scale (Dayne, 25-12-2026): the branch navigator's lane
   headers stacked centred at phone width and each row's dot+label
