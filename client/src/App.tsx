@@ -10385,9 +10385,10 @@ function syncAge(iso: string | null, now: number): string {
    Versions are fork-assigned (see CHANGELOG.md): one base,
    pub vA:X.Y.Z-N, dev vD:X.Y.Z-N. The three lines are the
    drawer's top section — no drawer title above them — each
-   justified edge-to-edge across the section (identity/version
-   flush left, ℹ️ flush right), with the branch navigator
-   directly underneath (Dayne, 2026-12-25). */
+   centred in the section with normal segment spacing, wrapping
+   at segment boundaries when the drawer is narrow, with the
+   branch navigator directly underneath (Dayne, 2026-12-25;
+   centred, correcting an earlier "justified" reading). */
 function SyncVersionLines({ data }: { data: SyncState }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -10395,7 +10396,7 @@ function SyncVersionLines({ data }: { data: SyncState }) {
     return () => clearInterval(timer);
   }, []);
   const linkClass =
-    "font-semibold underline decoration-dotted underline-offset-2";
+    "text-center font-semibold underline decoration-dotted underline-offset-2";
   const line = (
     label: string,
     version: string,
@@ -10403,9 +10404,15 @@ function SyncVersionLines({ data }: { data: SyncState }) {
     infoUrl: string,
     infoLabel: string,
   ) => (
-    <p className="flex w-full items-baseline justify-between gap-2 whitespace-nowrap font-mono text-[12px] leading-relaxed tracking-[-0.02em]">
-      <a href={repo.url} target="_blank" rel="noreferrer" className={linkClass}>
-        {label} {version}
+    <p className="flex w-full flex-wrap items-baseline justify-center gap-x-1.5 gap-y-0.5 text-center font-mono text-[11px] leading-relaxed tracking-[-0.02em] min-[700px]:text-[12px]">
+      <a
+        href={repo.url}
+        target="_blank"
+        rel="noreferrer"
+        className={`${linkClass} flex flex-wrap justify-center gap-x-1.5`}
+      >
+        <span className="whitespace-nowrap">{label}</span>
+        <span className="whitespace-nowrap">{version}</span>
       </a>
       {repo.headSha ? (
         <a
@@ -10440,7 +10447,7 @@ function SyncVersionLines({ data }: { data: SyncState }) {
   return (
     <div
       aria-label="pub and dev versions"
-      className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5"
+      className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-1.5 py-2"
     >
       {line(
         "pub 💞",
@@ -10456,7 +10463,7 @@ function SyncVersionLines({ data }: { data: SyncState }) {
         `${data.forkRepo.url}/blob/main/CHANGELOG.md`,
         `${data.forkRepo.fullName} changelog on GitHub`,
       )}
-      <p className="flex w-full items-baseline justify-between gap-2 whitespace-nowrap font-mono text-[12px] leading-relaxed tracking-[-0.02em]">
+      <p className="flex w-full flex-wrap items-baseline justify-center gap-x-1.5 gap-y-0.5 text-center font-mono text-[11px] leading-relaxed tracking-[-0.02em] min-[700px]:text-[12px]">
         <span>{syncAge(data.repo.headAt, now)}</span>
         <span>{status}</span>
         <span>🆚 + sync drawer</span>
@@ -10612,12 +10619,12 @@ function SyncDrawer() {
             onClick={() => setOpen(false)}
             className="absolute inset-0 cursor-default bg-black/60"
           />
-          <div className="panel-in absolute inset-y-0 left-0 flex w-[min(94vw,430px)] flex-col border-r-2 bg-[var(--bg)] shadow-[24px_0_60px_rgba(0,0,0,0.65)]" style={{ borderColor: "#ff8a00" }}>
-            {/* No drawer title: the three justified version/status
+          <div className="panel-in absolute inset-y-0 left-0 flex w-[35vw] flex-col border-r-2 [overflow-wrap:anywhere] bg-[var(--bg)] shadow-[24px_0_60px_rgba(0,0,0,0.65)]" style={{ borderColor: "#ff8a00" }}>
+            {/* No drawer title: the three centred version/status
                 lines are the top section, branch navigator directly
                 underneath. The close button sits in the branch
                 navigator heading (and in the loading/error row). */}
-            <div className="border-b border-[var(--border)] px-4 pb-3 pt-safe">
+            <div className="border-b border-[var(--border)] px-1.5 pb-3 pt-safe">
               <div className="pt-3">
                 {data ? (
                   <SyncVersionLines data={data} />
@@ -10663,21 +10670,21 @@ function SyncDrawer() {
               </div>
             </div>
 
-            <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4 pt-3">
+            <div className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-4 pt-3">
               {data && (
                 <div className="space-y-6">
                   {/* Branch navigator */}
                   <section aria-label="Branch navigator">
                     <div className="flex items-center justify-between gap-3">
-                      <h3 className="flex items-center gap-2 font-bold">
-                        <GitBranch size={16} style={{ color: "#ff8a00" }} aria-hidden="true" />
+                      <h3 className="flex min-w-0 flex-1 items-center gap-1.5 text-sm font-bold leading-tight min-[700px]:text-base">
+                        <GitBranch size={16} style={{ color: "#ff8a00" }} aria-hidden="true" className="max-[700px]:hidden" />
                         Branch navigator
                       </h3>
                       <button
                         type="button"
                         aria-label="Close sync drawer"
                         onClick={() => setOpen(false)}
-                        className="shrink-0 rounded-full border border-[var(--border)] p-2 text-[var(--dim)]"
+                        className="shrink-0 rounded-full border border-[var(--border)] p-1.5 text-[var(--dim)]"
                       >
                         <X size={17} aria-hidden="true" />
                       </button>
@@ -10691,7 +10698,7 @@ function SyncDrawer() {
                       commit on the right. Commits above the fork's dot
                       haven't been pulled yet.
                     </p>
-                    <div className="mt-3 grid grid-cols-[1fr_auto_1fr] items-start gap-2 text-center text-xs font-bold">
+                    <div className="mt-3 grid grid-cols-[1fr_auto_1fr] items-start gap-2 text-center text-xs font-bold max-[700px]:grid-cols-1 max-[700px]:gap-1">
                       <span style={{ color: PERSON_COLOR.riss }}>
                         {data.repo.fullName}
                         {data.repo.defaultBranch
@@ -10712,8 +10719,8 @@ function SyncDrawer() {
                       <div aria-hidden="true" className="absolute inset-y-0 left-3/4 w-0.5 -translate-x-1/2" style={{ background: "#ff8a00" }} />
                       <ul className="relative space-y-3 py-1">
                         {data.repo.commits.length === 0 && (
-                          <li className="grid grid-cols-2 items-center text-xs">
-                            <span className="flex items-center justify-center gap-2 px-1 text-center text-[var(--dim)]">
+                          <li className="grid grid-cols-2 items-center text-[11px] min-[700px]:text-xs">
+                            <span className="flex items-center justify-center gap-1 px-0.5 text-center text-[var(--dim)]">
                               <span aria-hidden="true" className="h-3 w-3 shrink-0 rounded-full border-2 bg-[var(--bg)]" style={{ borderColor: PERSON_COLOR.riss }} />
                               repo commits unavailable
                             </span>
@@ -10733,8 +10740,8 @@ function SyncDrawer() {
                             commit.sha === data.lastPulledSha ||
                             commit.sha.startsWith(data.lastPulledSha);
                           return (
-                            <li key={commit.sha} className="grid grid-cols-2 items-center text-xs">
-                              <span className="flex min-w-0 items-center justify-center gap-2 px-1">
+                            <li key={commit.sha} className="grid grid-cols-2 items-center text-[11px] min-[700px]:text-xs">
+                              <span className="flex min-w-0 items-center justify-center gap-1 px-0.5">
                                 <span
                                   aria-hidden="true"
                                   className="h-3 w-3 shrink-0 rounded-full border-2"
@@ -10749,7 +10756,7 @@ function SyncDrawer() {
                                   href={commit.url}
                                   target="_blank"
                                   rel="noreferrer"
-                                  className="min-w-0 truncate font-semibold underline decoration-dotted underline-offset-2"
+                                  className="whitespace-nowrap font-semibold underline decoration-dotted underline-offset-2"
                                   aria-label={`Commit ${commit.shortSha}: ${commit.message}`}
                                 >
                                   <code>{commit.shortSha}</code>
@@ -10772,7 +10779,7 @@ function SyncDrawer() {
                         })}
                         {data.repo.commits.length > 0 &&
                           data.behindBy === null && (
-                            <li className="grid grid-cols-2 items-center text-xs">
+                            <li className="grid grid-cols-2 items-center text-[11px] min-[700px]:text-xs">
                               <span className="px-1 text-center text-[var(--dim)]">
                                 ⋮ older commits not fetched
                               </span>
@@ -10794,156 +10801,24 @@ function SyncDrawer() {
                     </div>
                   </section>
 
-                  {/* Status */}
-                  <section aria-label="Sync status">
-                    <dl className="space-y-1.5 text-sm">
-                      <div>
-                        <dt className="inline font-bold">Current version: </dt>
-                        <dd className="inline">{data.currentVersion}</dd>
-                      </div>
-                      <div>
-                        <dt className="inline font-bold">Repo: </dt>
-                        <dd className="inline">
-                          <a
-                            href={data.repo.url}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="font-semibold underline decoration-dotted underline-offset-2"
-                          >
-                            {data.repo.fullName}
-                          </a>{" "}
-                          <span className="text-[var(--dim)]">
-                            (public, source-only
-                            {data.repo.defaultBranch
-                              ? `, ${data.repo.defaultBranch} branch`
-                              : ""}
-                            )
-                          </span>
-                        </dd>
-                      </div>
-                      <div>
-                        <dt className="inline font-bold">Repo HEAD: </dt>
-                        <dd className="inline">
-                          {data.repo.headSha ? (
-                            <>
-                              <code className="font-semibold">
-                                {data.repo.headSha.slice(0, 7)}
-                              </code>{" "}
-                              {data.repo.headMessage}{" "}
-                              <span className="text-[var(--dim)]">
-                                · {syncDate(data.repo.headAt)}
-                              </span>
-                            </>
-                          ) : (
-                            <span className="text-[var(--dim)]">
-                              not fetched — see below
-                            </span>
-                          )}
-                        </dd>
-                      </div>
-                      <div>
-                        <dt className="inline font-bold">Into: </dt>
-                        <dd className="inline">
-                          💞🐦🚧 <span className="text-[var(--dim)]">({data.target.slug})</span>
-                        </dd>
-                      </div>
-                      <div>
-                        <dt className="inline font-bold">Last pulled: </dt>
-                        <dd className="inline">
-                          <code className="font-semibold">
-                            {data.lastPulledSha.slice(0, 7)}
-                          </code>
-                          {data.lastSyncedAt
-                            ? ` · ${syncDate(data.lastSyncedAt)}`
-                            : " · the commit this fork was built from"}
-                          {data.behindBy !== null &&
-                            (data.behindBy === 0
-                              ? " · up to date with repo HEAD"
-                              : ` · ${data.behindBy} commit${data.behindBy === 1 ? "" : "s"} behind repo HEAD`)}
-                        </dd>
-                      </div>
-                      <div>
-                        <dt className="inline font-bold">This fork's repo: </dt>
-                        <dd className="inline">
-                          <a
-                            href={data.forkRepo.url}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="font-semibold underline decoration-dotted underline-offset-2"
-                          >
-                            {data.forkRepo.fullName}
-                          </a>{" "}
-                          <span className="text-[var(--dim)]">
-                            (public, source-only
-                            {data.forkRepo.defaultBranch
-                              ? `, ${data.forkRepo.defaultBranch} branch`
-                              : ", main branch"}
-                            )
-                          </span>
-                        </dd>
-                      </div>
-                      <div>
-                        <dt className="inline font-bold">Last pushed: </dt>
-                        <dd className="inline">
-                          {data.forkRepo.headSha ? (
-                            <>
-                              <code className="font-semibold">
-                                {data.forkRepo.headSha.slice(0, 7)}
-                              </code>{" "}
-                              {data.forkRepo.headMessage}{" "}
-                              <span className="text-[var(--dim)]">
-                                · {syncDate(data.forkRepo.headAt)}
-                              </span>
-                            </>
-                          ) : data.forkRepo.error ? (
-                            <span className="text-[var(--dim)]">
-                              couldn't confirm from GitHub — see below
-                            </span>
-                          ) : (
-                            <span className="text-[var(--dim)]">
-                              push pending — no commit on{" "}
-                              {data.forkRepo.fullName} yet
-                            </span>
-                          )}
-                        </dd>
-                      </div>
-                      {data.forkRepo.error && (
-                        <p className="pt-1 font-semibold text-[var(--accent-red)]">
-                          {data.forkRepo.error}
-                        </p>
-                      )}
-                      {data.repo.fetchedAt && (
-                        <div>
-                          <dt className="inline font-bold">Repo fetched: </dt>
-                          <dd className="inline">{syncDate(data.repo.fetchedAt)}</dd>
-                        </div>
-                      )}
+                  {/* Metadata block removed (Dayne, 2026-12-25): the
+                      three centred lines carry that info now. Only a
+                      real GitHub fetch failure still shows here, so a
+                      failure is never silent. */}
+                  {(data.repo.error || data.forkRepo.error) && (
+                    <section aria-label="Sync fetch errors" className="space-y-1.5 text-sm">
                       {data.repo.error && (
-                        <p className="pt-1 font-semibold text-[var(--accent-red)]">
+                        <p className="font-semibold text-[var(--accent-red)]">
                           {data.repo.error}
                         </p>
                       )}
-                      <div>
-                        <dt className="inline font-bold">Status: </dt>
-                        <dd className="inline">
-                          {data.status === "idle"
-                            ? "No pull pressed yet"
-                            : data.status === "failed"
-                              ? "Last sync failed — see history"
-                              : data.status === "synced"
-                                ? "Up to date with the last pull"
-                                : "Pull in progress…"}
-                        </dd>
-                      </div>
-                    </dl>
-                    <button
-                      type="button"
-                      onClick={() => void state.refetch()}
-                      className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] px-3 py-1.5 text-sm font-bold"
-                    >
-                      <RefreshCw size={14} aria-hidden="true" /> Refresh status
-                    </button>
-                  </section>
+                      {data.forkRepo.error && (
+                        <p className="font-semibold text-[var(--accent-red)]">
+                          {data.forkRepo.error}
+                        </p>
+                      )}
+                    </section>
+                  )}
 
                   {/* Pull */}
                   <section aria-label="Pull latest build">

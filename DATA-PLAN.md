@@ -169,3 +169,25 @@
   title, branch navigator directly underneath", fresh HEAD check
   before (5e5d31b expected), secret/private scan before push,
   fresh list_commits after. No GitHub Release/tag objects.
+
+## Correction: centred lines, drawer 35vw (2026-12-25 18:58)
+- Dayne corrected "justified" to CENTRED, and set the left SYNC
+  drawer to 35% of viewport width (35vw, no cap). The justified
+  version had already pushed as
+  `75450c0ba079d0b28c5a4c5b0dfa5974da74488c`; this correction is a
+  follow-up snapshot commit on gemquota/us main, "SYNC drawer 35%
+  wide: centred version lines replace title, branch navigator
+  directly underneath", fresh HEAD check before (75450c0
+  expected), same 44-file allowlist + scan, fresh list_commits
+  after.
+- Lines centred with normal segment spacing, wrapping at segment
+  boundaries in the narrow drawer (≈136px at 390px viewport);
+  drawer side padding tightened to px-2. No title, branch
+  navigator directly underneath, rest unchanged.
+- Metadata block removed from the drawer UI (Dayne, 18:59): the
+  current-version/repo/HEAD/into/last-pulled/fork-repo/last-
+  pushed/fetched/status lines are gone (redundant with the three
+  centred lines); `getSyncState` still returns the underlying
+  fields. Only a real GitHub fetch error still renders, so a
+  failure is never silent. Included in the same follow-up
+  snapshot commit as the centred/35vw correction.
