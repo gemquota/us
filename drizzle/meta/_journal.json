@@ -176,6 +176,13 @@
       "when": 1798199164598,
       "tag": "0025_sync_stages_and_comparison",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "6",
+      "when": 1798218247711,
+      "tag": "0026_feature_branches_and_branch_ops",
+      "breakpoints": true
     }
   ]
 }

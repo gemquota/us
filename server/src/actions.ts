@@ -2535,6 +2535,53 @@ const syncRepoStateSchema = z.object({
   commits: z.array(syncRepoCommit),
   fetchedAt: z.string().nullable(),
   error: z.string().nullable(),
+  /* Real branches from GitHub info/refs (name + tip SHA), fetched
+     with the commits. Empty + branchesError set = fetch failed,
+     never "no branches exist". */
+  branches: z.array(
+    z.object({ name: z.string(), sha: z.string(), url: z.string() }),
+  ),
+  branchesFetchedAt: z.string().nullable(),
+  branchesError: z.string().nullable(),
+});
+
+const featureBranchResponse = z.object({
+  id: z.number(),
+  name: z.string(),
+  repo: z.enum(["pub", "dev"]),
+  baseRef: z.string(),
+  baseSha: z.string().nullable(),
+  purpose: z.string(),
+  status: z.enum(["planned", "active", "blocked", "ready", "merged", "archived"]),
+  owner: z.enum(["riss", "dayne"]),
+  notes: z.string(),
+  linkedSyncRunIds: z.array(z.number()),
+  createdBy: z.enum(["riss", "dayne"]),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+  archivedAt: z.string().nullable(),
+  /* Matched against the live GitHub branch list by repo+name:
+     real tip SHA when the branch exists there, else null and the
+     UI reads "not on GitHub yet". Never invented. */
+  githubSha: z.string().nullable(),
+  githubUrl: z.string().nullable(),
+});
+
+const branchOpResponse = z.object({
+  id: z.number(),
+  branchId: z.number().nullable(),
+  kind: z.enum(["create", "merge", "delete"]),
+  repo: z.enum(["pub", "dev"]),
+  branchName: z.string(),
+  baseRef: z.string().nullable(),
+  targetRef: z.string().nullable(),
+  status: z.enum(["queued", "running", "done", "failed", "cancelled"]),
+  requestedBy: z.enum(["riss", "dayne"]),
+  summary: z.string(),
+  detail: z.string().nullable(),
+  evidenceSha: z.string().nullable(),
+  createdAt: z.string(),
+  completedAt: z.string().nullable(),
 });
 
 const syncStateResponse = z.object({
@@ -2564,6 +2611,18 @@ const syncStateResponse = z.object({
     })
     .nullable(),
   history: z.array(syncRunResponse),
+  featureBranches: z.array(featureBranchResponse),
+  branchOps: z.array(branchOpResponse),
+  /* Real GitHub branches with no record here ("unmanaged"), per
+     repo. main is excluded — it is the lane itself. */
+  unmanagedBranches: z.array(
+    z.object({
+      repo: z.enum(["pub", "dev"]),
+      name: z.string(),
+      sha: z.string(),
+      url: z.string(),
+    }),
+  ),
 });
 
 type SyncRepoState = z.infer<typeof syncRepoStateSchema>;
@@ -2640,6 +2699,9 @@ async function fetchSyncRepo(
     commits: [],
     fetchedAt: null,
     error: null,
+    branches: [],
+    branchesFetchedAt: null,
+    branchesError: null,
   };
   try {
     const res = await fetch(`${def.url}/commits.atom`, {
@@ -2670,6 +2732,45 @@ async function fetchSyncRepo(
       if (commits.length >= 15) break;
     }
     const head = commits[0];
+    /* Real branch list via git smart-HTTP info/refs: pkt-lines of
+       "<sha> refs/heads/<name>". Unauthenticated, no API rate
+       limit. Failure is recorded honestly, branches stay empty. */
+    let branches: SyncRepoState["branches"] = [];
+    let branchesError: string | null = null;
+    try {
+      const refsRes = await fetch(
+        `${def.url}.git/info/refs?service=git-upload-pack`,
+        {
+          headers: {
+            accept: "application/x-git-upload-pack-advertisement",
+            "user-agent": "revolving-hearts-bird-construction-sync-drawer",
+          },
+        },
+      );
+      if (!refsRes.ok) throw new Error(`GitHub answered ${refsRes.status}`);
+      const refs = await refsRes.text();
+      const seen = new Set<string>();
+      for (const match of refs.matchAll(/([0-9a-f]{40}) refs\/heads\/([^\s\u0000]+)/g)) {
+        const name = match[2] ?? "";
+        const sha = match[1] ?? "";
+        if (!name || seen.has(name)) continue;
+        seen.add(name);
+        branches.push({
+          name,
+          sha,
+          url: `${def.url}/tree/${encodeURIComponent(name)}`,
+        });
+      }
+      branches.sort((a, b) =>
+        a.name === "main" ? -1 : b.name === "main" ? 1 : a.name.localeCompare(b.name),
+      );
+    } catch (error) {
+      branches = [];
+      branchesError =
+        error instanceof Error
+          ? `Couldn't fetch ${def.fullName} branches from GitHub (${error.message}).`
+          : `Couldn't fetch ${def.fullName} branches from GitHub.`;
+    }
     const repo: SyncRepoState = {
       fullName: def.fullName,
       url: def.url,
@@ -2684,6 +2785,9 @@ async function fetchSyncRepo(
          plainly (push pending for gemquota/us). Only a failed fetch
          sets error. */
       error: null,
+      branches,
+      branchesFetchedAt: new Date().toISOString(),
+      branchesError,
     };
     syncRepoCache.set(def.fullName, { at: Date.now(), repo });
     return repo;
@@ -2783,6 +2887,55 @@ async function loadSyncState(
   } catch {
     snapshot = null;
   }
+  const featureRows = await db
+    .select()
+    .from(schema.featureBranches)
+    .orderBy(desc(schema.featureBranches.updatedAt))
+    .limit(100);
+  const opRows = await db
+    .select()
+    .from(schema.branchOps)
+    .orderBy(desc(schema.branchOps.id))
+    .limit(50);
+  const repoOf = (which: "pub" | "dev") => (which === "pub" ? repo : forkRepo);
+  const featureBranches = featureRows.map((row) => {
+    const real = repoOf(row.repo).branches.find((b) => b.name === row.name);
+    let linked: number[] = [];
+    try {
+      const parsed = JSON.parse(row.linkedSyncRunIds) as unknown;
+      if (Array.isArray(parsed)) {
+        linked = parsed.filter((n): n is number => typeof n === "number");
+      }
+    } catch {
+      linked = [];
+    }
+    return {
+      id: row.id,
+      name: row.name,
+      repo: row.repo,
+      baseRef: row.baseRef,
+      baseSha: row.baseSha,
+      purpose: row.purpose,
+      status: row.status,
+      owner: row.owner,
+      notes: row.notes,
+      linkedSyncRunIds: linked,
+      createdBy: row.createdBy,
+      createdAt: row.createdAt.toISOString(),
+      updatedAt: row.updatedAt.toISOString(),
+      archivedAt: row.archivedAt?.toISOString() ?? null,
+      githubSha: real?.sha ?? null,
+      githubUrl: real?.url ?? null,
+    };
+  });
+  const recorded = new Set(
+    featureRows.map((row) => `${row.repo}:${row.name}`),
+  );
+  const unmanagedBranches = (["pub", "dev"] as const).flatMap((which) =>
+    repoOf(which).branches
+      .filter((b) => b.name !== "main" && !recorded.has(`${which}:${b.name}`))
+      .map((b) => ({ repo: which, name: b.name, sha: b.sha, url: b.url })),
+  );
   return {
     me,
     canSync: personThemselves,
@@ -2806,7 +2959,82 @@ async function loadSyncState(
     behindBy: pulledIndex >= 0 ? pulledIndex : null,
     snapshot,
     history: rows.map(syncRunOut),
+    featureBranches,
+    branchOps: opRows.map(branchOpOut),
+    unmanagedBranches,
   };
+}
+
+type BranchOpRow = typeof schema.branchOps.$inferSelect;
+function branchOpOut(row: BranchOpRow): z.infer<typeof branchOpResponse> {
+  return {
+    id: row.id,
+    branchId: row.branchId,
+    kind: row.kind,
+    repo: row.repo,
+    branchName: row.branchName,
+    baseRef: row.baseRef,
+    targetRef: row.targetRef,
+    status: row.status,
+    requestedBy: row.requestedBy,
+    summary: row.summary,
+    detail: row.detail,
+    evidenceSha: row.evidenceSha,
+    createdAt: row.createdAt.toISOString(),
+    completedAt: row.completedAt?.toISOString() ?? null,
+  };
+}
+
+const FEATURE_BRANCH_NAME =
+  /^(feat|fix|chore|docs|exp)\/[a-z0-9][a-z0-9-]{1,60}$/;
+
+function branchOpTaskMessage(row: BranchOpRow, token: string): string {
+  const repoDef = row.repo === "pub" ? SYNC_REPO : FORK_REPO;
+  const what =
+    row.kind === "create"
+      ? `create branch "${row.branchName}" in ${repoDef.fullName} from ${row.baseRef ?? "main"}`
+      : row.kind === "merge"
+        ? `merge branch "${row.branchName}" into ${row.targetRef ?? "main"} in ${repoDef.fullName}`
+        : `delete branch "${row.branchName}" from ${repoDef.fullName}`;
+  return [
+    `🌿 BRANCH OPERATION #${row.id} — ${what}.`,
+    `${NAME[row.requestedBy]} pressed this in the 💞🐦🚧 SYNC drawer's Feature branches segment. The Space cannot touch git itself; Gang executes outside the Space and confirms back with evidence. Until you confirm, the drawer honestly shows this as queued — do not let it read done without real evidence.`,
+    row.repo === "pub"
+      ? `⚠️ ${SYNC_REPO.fullName} is Riss's repo: do NOT push there yourself. Ask Riss's Muse (Ann Anne connection, her approval on her side) to perform it, or confirm failed honestly if she declines/unavailable.`
+      : `Use the GitHub connector on ${FORK_REPO.fullName} (Dayne's repo; his approval card may appear — that is expected). Source-only rules still apply to any commits; a branch create/merge/delete itself moves no private data.`,
+    row.kind === "merge"
+      ? "Merge honestly: if it conflicts or tests/build fail, confirm failed with the reason — never force it, never claim merged."
+      : row.kind === "delete"
+        ? "Delete only the named branch. If it has unmerged commits, say so in the confirm detail; if unsure, confirm failed instead of deleting work."
+        : "Create from the named base ref at its current real tip; record that tip SHA as evidence.",
+    `Finish by calling the expected action confirmBranchOp with id ${row.id}, done true or false, a one-line summary of what actually happened, optional detail, evidenceSha (exact full SHA: created branch tip / merge commit / deleted branch's last tip), and token "${token}". Confirm false honestly on any failure or refusal.`,
+  ].join("\n");
+}
+
+async function dispatchBranchOp(
+  ctx: Ctx,
+  row: BranchOpRow,
+  token: string,
+): Promise<boolean> {
+  try {
+    const result = await ctx.agent.spawnTask(branchOpTaskMessage(row, token), {
+      expectsAction: "confirmBranchOp",
+      dedupeKey: `branch-op-${row.id}`,
+    });
+    return result.ok;
+  } catch {
+    return false;
+  }
+}
+
+function requirePersonThemselves(ctx: Ctx, what: string): Person {
+  const me = requirePerson(ctx);
+  if (isDelegateCaller(ctx)) {
+    throw new Error(
+      `${what} is done by Riss or Dayne themselves in the Space — a Muse agent can't do it for them. Open the Space yourself 💗`,
+    );
+  }
+  return me;
 }
 
 function syncTaskMessage(row: SyncRunRow, token: string): string {
@@ -5687,6 +5915,412 @@ export const Actions = {
       );
       ctx.invalidateQueries();
       return { ok: true, run: syncRunOut(settled) };
+    },
+  }),
+
+  createFeatureBranch: defineAction({
+    description:
+      "Creates a feature-branch record in the SYNC drawer (name like feat/my-thing, repo pub or dev, base ref, purpose, owner, notes). The record alone never claims the branch exists on GitHub — real existence is matched live from GitHub's branch list. With requestCreate, also queues a Gang-executed branch creation (token-gated confirm with evidence SHA); it reads queued, never created, until Gang confirms. Only Riss or Dayne themselves.",
+    request: z.object({
+      name: z.string().trim().min(3).max(80),
+      repo: z.enum(["pub", "dev"]),
+      baseRef: z.string().trim().min(1).max(80).optional(),
+      purpose: z.string().trim().max(500).optional(),
+      owner: z.enum(["riss", "dayne"]).optional(),
+      notes: z.string().trim().max(2000).optional(),
+      requestCreate: z.boolean().optional(),
+    }),
+    response: z.object({
+      branch: featureBranchResponse,
+      op: branchOpResponse.nullable(),
+      state: syncStateResponse,
+    }),
+    privileged: [contracts.readSourceSnapshot],
+    async handler(ctx, args) {
+      const me = requirePersonThemselves(ctx, "Feature branch records");
+      const name = args.name.toLowerCase();
+      if (!FEATURE_BRANCH_NAME.test(name)) {
+        throw new Error(
+          "Branch names look like feat/my-thing (also fix/, chore/, docs/, exp/ — lowercase letters, numbers and dashes).",
+        );
+      }
+      const db = ctx.db<typeof schema>();
+      const existing = await db
+        .select()
+        .from(schema.featureBranches)
+        .where(
+          and(
+            eq(schema.featureBranches.repo, args.repo),
+            eq(schema.featureBranches.name, name),
+            isNull(schema.featureBranches.archivedAt),
+          ),
+        )
+        .limit(1);
+      if (existing[0]) {
+        throw new Error(
+          `There's already a ${args.repo} record for ${name} (#${existing[0].id}). Edit that one instead of duplicating it.`,
+        );
+      }
+      const baseRef = args.baseRef?.trim() || "main";
+      const repoState = await fetchSyncRepo(
+        args.repo === "pub" ? SYNC_REPO : FORK_REPO,
+      );
+      const baseSha =
+        repoState.branches.find((b) => b.name === baseRef)?.sha ??
+        (baseRef === "main" ? repoState.headSha : null);
+      const [created] = await db
+        .insert(schema.featureBranches)
+        .values({
+          name,
+          repo: args.repo,
+          baseRef,
+          baseSha,
+          purpose: args.purpose?.trim() ?? "",
+          status: "planned",
+          owner: args.owner ?? me,
+          notes: args.notes?.trim() ?? "",
+          createdBy: me,
+        })
+        .returning();
+      if (!created) throw new Error("Couldn't record the feature branch.");
+      let op: BranchOpRow | null = null;
+      if (args.requestCreate) {
+        const token = newDeliveryToken();
+        const [opRow] = await db
+          .insert(schema.branchOps)
+          .values({
+            branchId: created.id,
+            kind: "create",
+            repo: args.repo,
+            branchName: name,
+            baseRef,
+            status: "queued",
+            token,
+            requestedBy: me,
+            summary: `Create ${name} from ${baseRef} — queued for Gang.`,
+          })
+          .returning();
+        if (opRow) {
+          const accepted = await dispatchBranchOp(ctx, opRow, token);
+          const [settled] = await db
+            .update(schema.branchOps)
+            .set(
+              accepted
+                ? { status: "running", updatedAt: new Date() }
+                : {
+                    status: "failed",
+                    token: null,
+                    summary: `Create ${name} could not be dispatched to Gang — branch NOT created.`,
+                    completedAt: new Date(),
+                    updatedAt: new Date(),
+                  },
+            )
+            .where(eq(schema.branchOps.id, opRow.id))
+            .returning();
+          op = settled ?? opRow;
+        }
+      }
+      await logEvent(
+        ctx, me, "system",
+        `${NAME[me]} recorded feature branch ${name} (${args.repo}, base ${baseRef}${baseSha ? ` @ ${baseSha.slice(0, 7)}` : ""})${op ? ` and queued its creation on GitHub (op #${op.id}, ${op.status})` : " — record only, not on GitHub yet"}.`,
+      );
+      ctx.invalidateQueries();
+      const state = await loadSyncState(ctx);
+      const branch =
+        state.featureBranches.find((b) => b.id === created.id) ??
+        state.featureBranches[0];
+      if (!branch) throw new Error("Couldn't reload the feature branch.");
+      return { branch, op: op ? branchOpOut(op) : null, state };
+    },
+  }),
+
+  updateFeatureBranch: defineAction({
+    description:
+      "Edits a feature-branch record: status (planned/active/blocked/ready/merged/archived), purpose, notes, owner, or links a sync run id to it. Editing a record never changes git — real branch changes go through requestBranchOp. Only Riss or Dayne themselves.",
+    request: z.object({
+      id: z.number().int().positive(),
+      status: z
+        .enum(["planned", "active", "blocked", "ready", "merged", "archived"])
+        .optional(),
+      purpose: z.string().trim().max(500).optional(),
+      notes: z.string().trim().max(2000).optional(),
+      owner: z.enum(["riss", "dayne"]).optional(),
+      linkSyncRunId: z.number().int().positive().optional(),
+    }),
+    response: z.object({ state: syncStateResponse }),
+    privileged: [contracts.readSourceSnapshot],
+    async handler(ctx, args) {
+      const me = requirePersonThemselves(ctx, "Feature branch records");
+      const db = ctx.db<typeof schema>();
+      const [row] = await db
+        .select()
+        .from(schema.featureBranches)
+        .where(eq(schema.featureBranches.id, args.id))
+        .limit(1);
+      if (!row) throw new Error("That feature branch record is gone.");
+      let linked: number[] = [];
+      try {
+        const parsed = JSON.parse(row.linkedSyncRunIds) as unknown;
+        if (Array.isArray(parsed)) {
+          linked = parsed.filter((n): n is number => typeof n === "number");
+        }
+      } catch {
+        linked = [];
+      }
+      if (
+        args.linkSyncRunId !== undefined &&
+        !linked.includes(args.linkSyncRunId)
+      ) {
+        linked = [...linked, args.linkSyncRunId].slice(-20);
+      }
+      await db
+        .update(schema.featureBranches)
+        .set({
+          ...(args.status ? { status: args.status } : {}),
+          ...(args.purpose !== undefined ? { purpose: args.purpose } : {}),
+          ...(args.notes !== undefined ? { notes: args.notes } : {}),
+          ...(args.owner ? { owner: args.owner } : {}),
+          linkedSyncRunIds: JSON.stringify(linked),
+          archivedAt:
+            args.status === "archived"
+              ? (row.archivedAt ?? new Date())
+              : args.status
+                ? null
+                : row.archivedAt,
+          updatedAt: new Date(),
+        })
+        .where(eq(schema.featureBranches.id, args.id));
+      await logEvent(
+        ctx, me, "system",
+        `${NAME[me]} updated feature branch ${row.name} (${row.repo})${args.status ? ` → ${args.status}` : ""}.`,
+      );
+      ctx.invalidateQueries();
+      return { state: await loadSyncState(ctx) };
+    },
+  }),
+
+  deleteFeatureBranch: defineAction({
+    description:
+      "Deletes a feature-branch RECORD (confirm required). This never deletes a real git branch — that is requestBranchOp kind=delete, Gang-executed with evidence. Only Riss or Dayne themselves.",
+    request: z.object({
+      id: z.number().int().positive(),
+      confirm: z.literal(true),
+    }),
+    response: z.object({ state: syncStateResponse }),
+    privileged: [contracts.readSourceSnapshot],
+    async handler(ctx, args) {
+      const me = requirePersonThemselves(ctx, "Feature branch records");
+      const db = ctx.db<typeof schema>();
+      const [row] = await db
+        .select()
+        .from(schema.featureBranches)
+        .where(eq(schema.featureBranches.id, args.id))
+        .limit(1);
+      if (!row) throw new Error("That feature branch record is gone.");
+      await db
+        .delete(schema.featureBranches)
+        .where(eq(schema.featureBranches.id, args.id));
+      await logEvent(
+        ctx, me, "system",
+        `${NAME[me]} deleted the feature branch record ${row.name} (${row.repo}). No git branch was touched.`,
+      );
+      ctx.invalidateQueries();
+      return { state: await loadSyncState(ctx) };
+    },
+  }),
+
+  requestBranchOp: defineAction({
+    description:
+      "Queues a real git branch operation (create/merge/delete) for Gang to execute outside the Space via GitHub (pub needs Riss's Muse — Gang never pushes to rissaann139/us). Records the request with a single-use token and dispatches Gang; the op reads queued/running until confirmBranchOp reports evidence. Only Riss or Dayne themselves may press it.",
+    request: z.object({
+      branchId: z.number().int().positive(),
+      kind: z.enum(["create", "merge", "delete"]),
+      targetRef: z.string().trim().min(1).max(80).optional(),
+    }),
+    response: z.object({
+      op: branchOpResponse,
+      state: syncStateResponse,
+    }),
+    privileged: [contracts.readSourceSnapshot],
+    async handler(ctx, args) {
+      const me = requirePersonThemselves(ctx, "Branch operations");
+      const db = ctx.db<typeof schema>();
+      const [branch] = await db
+        .select()
+        .from(schema.featureBranches)
+        .where(eq(schema.featureBranches.id, args.branchId))
+        .limit(1);
+      if (!branch) throw new Error("That feature branch record is gone.");
+      const inFlight = await db
+        .select()
+        .from(schema.branchOps)
+        .where(
+          and(
+            eq(schema.branchOps.branchId, branch.id),
+            eq(schema.branchOps.kind, args.kind),
+            inArray(schema.branchOps.status, ["queued", "running"]),
+          ),
+        )
+        .limit(1);
+      if (inFlight[0]) {
+        throw new Error(
+          `A ${args.kind} for ${branch.name} is already ${inFlight[0].status} (op #${inFlight[0].id}) — no duplicate queued.`,
+        );
+      }
+      const token = newDeliveryToken();
+      const [opRow] = await db
+        .insert(schema.branchOps)
+        .values({
+          branchId: branch.id,
+          kind: args.kind,
+          repo: branch.repo,
+          branchName: branch.name,
+          baseRef: branch.baseRef,
+          targetRef:
+            args.kind === "merge" ? (args.targetRef?.trim() || "main") : null,
+          status: "queued",
+          token,
+          requestedBy: me,
+          summary: `${args.kind} ${branch.name} — queued for Gang.`,
+        })
+        .returning();
+      if (!opRow) throw new Error("Couldn't queue the branch operation.");
+      const accepted = await dispatchBranchOp(ctx, opRow, token);
+      const [settled] = await db
+        .update(schema.branchOps)
+        .set(
+          accepted
+            ? { status: "running", updatedAt: new Date() }
+            : {
+                status: "failed",
+                token: null,
+                summary: `${args.kind} ${branch.name} could not be dispatched to Gang — nothing was done to git.`,
+                completedAt: new Date(),
+                updatedAt: new Date(),
+              },
+        )
+        .where(eq(schema.branchOps.id, opRow.id))
+        .returning();
+      await logEvent(
+        ctx, me, "system",
+        `${NAME[me]} queued branch ${args.kind} for ${branch.name} (${branch.repo}, op #${opRow.id})${accepted ? "; Gang dispatched" : "; dispatch failed, recorded honestly"}.`,
+      );
+      ctx.invalidateQueries();
+      return {
+        op: branchOpOut(settled ?? opRow),
+        state: await loadSyncState(ctx),
+      };
+    },
+  }),
+
+  cancelBranchOp: defineAction({
+    description:
+      "Cancels a queued/running branch operation record (burns its token so a late confirm cannot mark it done). Cancelling the record cannot undo git work Gang may already have done — the next branch fetch shows the real state. Only Riss or Dayne themselves.",
+    request: z.object({ id: z.number().int().positive() }),
+    response: z.object({ state: syncStateResponse }),
+    privileged: [contracts.readSourceSnapshot],
+    async handler(ctx, args) {
+      const me = requirePersonThemselves(ctx, "Branch operations");
+      const db = ctx.db<typeof schema>();
+      const [settled] = await db
+        .update(schema.branchOps)
+        .set({
+          status: "cancelled",
+          token: null,
+          summary: "Cancelled in the drawer before Gang confirmed.",
+          completedAt: new Date(),
+          updatedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(schema.branchOps.id, args.id),
+            inArray(schema.branchOps.status, ["queued", "running"]),
+          ),
+        )
+        .returning();
+      if (!settled) throw new Error("That operation is no longer queued.");
+      await logEvent(
+        ctx, me, "system",
+        `${NAME[me]} cancelled branch op #${settled.id} (${settled.kind} ${settled.branchName}).`,
+      );
+      ctx.invalidateQueries();
+      return { state: await loadSyncState(ctx) };
+    },
+  }),
+
+  confirmBranchOp: defineAction({
+    description:
+      "Reports the outcome of a queued branch operation with evidence. Requires the single-use token issued when the op was queued; burns it. Only a done confirm with evidence moves the record's status (create→active, merge→merged, delete→archived) — nothing reads done without Gang's evidence.",
+    request: z.object({
+      id: z.number().int().positive(),
+      done: z.boolean(),
+      summary: z.string().trim().min(1).max(500),
+      detail: z.string().trim().max(2000).optional(),
+      evidenceSha: z
+        .string()
+        .trim()
+        .regex(/^[0-9a-f]{7,40}$/i, "evidenceSha must be a git commit SHA")
+        .optional(),
+      token: z.string().min(1).max(200),
+    }),
+    response: z.object({ ok: z.boolean(), op: branchOpResponse.nullable() }),
+    async handler(ctx, args) {
+      const db = ctx.db<typeof schema>();
+      const [row] = await db
+        .select()
+        .from(schema.branchOps)
+        .where(
+          and(
+            eq(schema.branchOps.id, args.id),
+            inArray(schema.branchOps.status, ["queued", "running"]),
+            eq(schema.branchOps.token, args.token),
+          ),
+        )
+        .limit(1);
+      if (!row) return { ok: false, op: null };
+      const now = new Date();
+      const [settled] = await db
+        .update(schema.branchOps)
+        .set({
+          status: args.done ? "done" : "failed",
+          token: null,
+          summary: args.summary,
+          detail: args.detail || null,
+          evidenceSha: args.evidenceSha?.toLowerCase() || null,
+          completedAt: now,
+          updatedAt: now,
+        })
+        .where(
+          and(
+            eq(schema.branchOps.id, args.id),
+            inArray(schema.branchOps.status, ["queued", "running"]),
+            eq(schema.branchOps.token, args.token),
+          ),
+        )
+        .returning();
+      if (!settled) return { ok: false, op: null };
+      if (args.done && settled.branchId !== null) {
+        const nextStatus =
+          settled.kind === "create"
+            ? "active"
+            : settled.kind === "merge"
+              ? "merged"
+              : "archived";
+        await db
+          .update(schema.featureBranches)
+          .set({
+            status: nextStatus,
+            archivedAt: settled.kind === "delete" ? now : null,
+            updatedAt: now,
+          })
+          .where(eq(schema.featureBranches.id, settled.branchId));
+      }
+      await logEvent(
+        ctx, "system", "system",
+        `Branch op #${settled.id} (${settled.kind} ${settled.branchName}, ${settled.repo}) ${args.done ? "confirmed done" : "confirmed failed"}: ${args.summary}`,
+      );
+      ctx.invalidateQueries();
+      return { ok: true, op: branchOpOut(settled) };
     },
   }),
 

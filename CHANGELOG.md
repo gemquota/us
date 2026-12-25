@@ -22,6 +22,38 @@ snapshot of the lines ages by a commit.
 
 ## vD:0.1.0-1 — 25-12-2026 · dev 🐦
 
+- Two-column drawer switch, heart-centre top menu, feature
+  branches segment, long-press reorder (Dayne, 26-12-2026):
+  SYNC drawer segment 1 drops the three tabs — its title bar
+  holds a Branches|Commits switch and BOTH views show two
+  columns (💞 pub | 🐦 dev lanes, then 💞 | 🐦 commit lists)
+  using the full-screen width, HEAD/last-pulled markers kept.
+  Main menu moves to the very top with the header removed:
+  Dev · Create · ♥ Home · Us · More — Home centre with a heart
+  in a slightly darker circular border, Create left and Us
+  right in the standard header accent, Dev and More outside
+  slightly less accented; sheets unchanged (Create = pieces +
+  Studio grid, Us = Notes/Therapist/Score/past, Dev =
+  Development, More = Inbox/Log/About/installer), badges kept,
+  turn shown as a dot on the heart plus a slim
+  breadcrumb/turn row under the menu. New drawer segment:
+  Feature branches — records for separate branches managed
+  simultaneously (feat/… name, pub/dev repo, base ref + real
+  base SHA, purpose, status planned/active/blocked/ready/
+  merged/archived, owner, notes, linked sync runs), matched
+  live against GitHub's real branch list (info/refs): matched
+  shows the real tip SHA, unmatched reads "not on GitHub yet",
+  real branches without a record show as unmanaged; no
+  ahead/behind is shown or guessed. Create/merge/delete of a
+  real branch queues a Gang-executed operation (single-use
+  token, evidence SHA confirm, pub via Riss's Muse only) and
+  reads queued/running/done/failed honestly. Long-press any
+  segment header and drag to reorder the three segments
+  (Alt+arrows too); order + expand state persist per device,
+  divider now splits the first open segment from the rest.
+  SYNC stays separate/full-screen; legacy cards, plum CTA,
+  version lines, data and locks preserved.
+
 - Main menu reorganized: Home · Make · Us · Dev · More (Dayne,
   26-12-2026): five top tabs in one row on phone and desktop, no
   split ∨ buttons, no Menu dropdown, no footer Inbox/Log/About

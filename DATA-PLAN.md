@@ -511,3 +511,18 @@
   menu-home-make-us-dev-more-push-gemquota-us-2026-12-26.
   Probe 390 + 1440: tab row, each sheet opened, one navigation
   per sheet, Escape close.
+
+## Feature branches (2026-12-26)
+- New tables `feature_branches` + `branch_ops` (migration 0026).
+  Records are user-created plans; no seed rows.
+- Real branch existence/tip SHAs: GitHub git smart-HTTP
+  `https://github.com/rissaann139/us.git/info/refs?service=git-upload-pack`
+  and `https://github.com/gemquota/us.git/info/refs?service=git-upload-pack`,
+  fetched server-side with the commits feed, cached 5 min with
+  fetched-at + honest error state. Verified live 2026-12-26
+  (gemquota/us: main @ fb74c0d). Ahead/behind not available from
+  this feed — never shown/guessed.
+- Real branch create/merge/delete: queued op + Gang dispatch
+  (spawnTask, token-gated confirmBranchOp with evidence SHA).
+  Pub ops route via Riss's Muse; Gang never pushes to
+  rissaann139/us.

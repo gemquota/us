@@ -22,6 +22,9 @@ import {
   Gauge,
   Gem,
   GitBranch,
+  GitFork,
+  GripVertical,
+  ArrowUp,
   Guitar,
   Heart,
   HeartHandshake,
@@ -7283,7 +7286,7 @@ function AboutPage({
             help, drawing pad, animation creator (onion skin, blank and copied frames, undo/redo,
             text, emoji and clip art, eraser, AI frame-by-frame — as many frames as you want),
             card maker, limerick maker, scrapbook collage studio, Roast Studio and the mini book
-            maker. Anything you make can become your turn piece. Make at the top opens your
+            maker. Anything you make can become your turn piece. Create at the top opens your
             pieces (all, Rissa's or Dayne's) and every studio maker in one grid; Us holds the
             notice board, Therapist, the Score chart and past projects; Dev holds every part
             of Development; More holds Inbox, Log, About and the home-screen installer.
@@ -8489,7 +8492,7 @@ function Development({
       </h2>
       <p className="mt-1 text-sm text-[var(--dim)]">
         Edit the Space itself — either of you, as yourself, anytime, turn or not. Create and change themes and fonts, restyle it, rename sections,
-        add prompts and sections, and add tools under Make. How it all works, the locked
+        add prompts and sections, and add tools under Create. How it all works, the locked
         processes and every message it sends are kept in About — About, Inbox and Log
         live under More at the top of the Space.
       </p>
@@ -10332,7 +10335,8 @@ type SyncState = ApiResponse<typeof api, "getSyncState">;
 type SyncRun = SyncState["history"][number];
 type SyncStage = SyncRun["stages"][number];
 type SyncLogFilter = "all" | "open" | "done" | "failed";
-type SyncTab = "branches" | "pub" | "dev";
+type SyncView = "branches" | "commits";
+type SyncSegmentId = "branches" | "features" | "sync";
 
 const SYNC_LOG_STATE: Record<SyncRun["status"], Exclude<SyncLogFilter, "all">> = {
   pending: "open",
@@ -10871,17 +10875,19 @@ function SyncCommitList({
   markSha,
   markLabel,
   emptyText,
+  color = PERSON_COLOR.riss,
 }: {
   repo: SyncState["repo"];
   markSha: string | null;
   markLabel: string;
   emptyText: string;
+  color?: string;
 }) {
   if (repo.commits.length === 0) {
     return <p className="mt-3 text-sm text-[var(--dim)]">{emptyText}</p>;
   }
   return (
-    <ol className="relative ml-1.5 mt-3 space-y-3.5 border-l-2 border-[var(--border)] pl-4">
+    <ol className="relative ml-1 mt-2 space-y-3 border-l-2 border-[var(--border)] pl-3">
       {repo.commits.map((commit) => {
         const isMarked =
           markSha !== null &&
@@ -10890,12 +10896,12 @@ function SyncCommitList({
           <li key={commit.sha} className="relative text-sm">
             <span
               aria-hidden="true"
-              className="absolute -left-[21px] top-1 h-2.5 w-2.5 rounded-full"
+              className="absolute -left-[18px] top-1 h-2.5 w-2.5 rounded-full"
               style={{
-                background: isMarked ? "#ff8a00" : PERSON_COLOR.riss,
+                background: isMarked ? "#ff8a00" : color,
               }}
             />
-            <p className="font-semibold leading-snug">
+            <p className="break-words text-[13px] font-semibold leading-snug">
               <a
                 href={commit.url}
                 target="_blank"
@@ -11099,6 +11105,686 @@ function SyncBranchLane({
   );
 }
 
+/* Feature branches segment (Dayne, 2026-12-26): create and
+   manage separate feature branches simultaneously. Records are
+   plans/trackers — a record never claims the branch exists.
+   Real existence is matched live against GitHub's branch list
+   (info/refs, fetched with the sync state): matched shows the
+   real tip SHA, unmatched reads "not on GitHub yet", and real
+   branches with no record show as unmanaged. Creating, merging
+   or deleting a REAL branch is Gang-executed outside the Space:
+   the buttons queue an operation (token-gated confirm with
+   evidence SHA, same pattern as sync) and it reads queued /
+   running / done / failed honestly — never done on press. */
+type FeatureBranch = SyncState["featureBranches"][number];
+type BranchOp = SyncState["branchOps"][number];
+
+const FEATURE_STATUS_META: Record<
+  FeatureBranch["status"],
+  { label: string; icon: string; color: string }
+> = {
+  planned: { label: "Planned", icon: "○", color: "#8a8a8a" },
+  active: { label: "Active", icon: "🌿", color: "#2fbf71" },
+  blocked: { label: "Blocked", icon: "⛔", color: "var(--accent-red)" },
+  ready: { label: "Ready to merge", icon: "✅", color: "#ffb066" },
+  merged: { label: "Merged", icon: "🔀", color: "#b388ff" },
+  archived: { label: "Archived", icon: "🗄", color: "#8a8a8a" },
+};
+
+const BRANCH_OP_META: Record<
+  BranchOp["status"],
+  { label: string; icon: string; color: string }
+> = {
+  queued: { label: "queued", icon: "○", color: "#8a8a8a" },
+  running: { label: "Gang on it…", icon: "⏳", color: "#ff8a00" },
+  done: { label: "done", icon: "✅", color: "#2fbf71" },
+  failed: { label: "failed", icon: "❌", color: "var(--accent-red)" },
+  cancelled: { label: "cancelled", icon: "↷", color: "#8a8a8a" },
+};
+
+function FeatureBranchesPanel({
+  data,
+  onState,
+}: {
+  data: SyncState;
+  onState: (state: SyncState) => void;
+}) {
+  const [expandedId, setExpandedId] = useState<number | null>(null);
+  const [showArchived, setShowArchived] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [formName, setFormName] = useState("feat/");
+  const [formRepo, setFormRepo] = useState<"pub" | "dev">("dev");
+  const [formPurpose, setFormPurpose] = useState("");
+  const [formRequestCreate, setFormRequestCreate] = useState(true);
+  const [note, setNote] = useState("");
+  const [nameError, setNameError] = useState("");
+  const [confirmKey, setConfirmKey] = useState<string | null>(null);
+  const [editPurpose, setEditPurpose] = useState<Record<number, string>>({});
+  const [editNotes, setEditNotes] = useState<Record<number, string>>({});
+
+  const fail = (e: unknown) =>
+    setNote(e instanceof Error ? e.message : "That didn't land — try again.");
+  const create = useMutation({
+    mutationFn: () =>
+      api.createFeatureBranch({
+        name: formName.trim(),
+        repo: formRepo,
+        purpose: formPurpose.trim() || undefined,
+        requestCreate: formRequestCreate,
+      }),
+    onSuccess: (result) => {
+      onState(result.state);
+      setCreating(false);
+      setFormName("feat/");
+      setFormPurpose("");
+      setExpandedId(result.branch.id);
+      setNote(
+        result.op
+          ? `Recorded ${result.branch.name}. Creation queued for Gang (op #${result.op.id}, ${result.op.status}) — it is NOT on GitHub until Gang confirms with evidence.`
+          : `Recorded ${result.branch.name} — record only, not on GitHub yet. Queue creation from its card when ready.`,
+      );
+    },
+    onError: fail,
+  });
+  const update = useMutation({
+    mutationFn: (args: {
+      id: number;
+      status?: FeatureBranch["status"];
+      purpose?: string;
+      notes?: string;
+    }) => api.updateFeatureBranch(args),
+    onSuccess: (result) => onState(result.state),
+    onError: fail,
+  });
+  const remove = useMutation({
+    mutationFn: (id: number) => api.deleteFeatureBranch({ id, confirm: true }),
+    onSuccess: (result) => {
+      onState(result.state);
+      setConfirmKey(null);
+      setNote("Record deleted. No git branch was touched.");
+    },
+    onError: fail,
+  });
+  const requestOp = useMutation({
+    mutationFn: (args: { branchId: number; kind: BranchOp["kind"] }) =>
+      api.requestBranchOp(args),
+    onSuccess: (result) => {
+      onState(result.state);
+      setConfirmKey(null);
+      setNote(
+        `Op #${result.op.id} ${result.op.status}: ${result.op.kind} ${result.op.branchName}. Queued is not done — Gang confirms with evidence.`,
+      );
+    },
+    onError: fail,
+  });
+  const cancelOp = useMutation({
+    mutationFn: (id: number) => api.cancelBranchOp({ id }),
+    onSuccess: (result) => onState(result.state),
+    onError: fail,
+  });
+
+  const visible = data.featureBranches.filter(
+    (b) => showArchived || b.status !== "archived",
+  );
+  const archivedCount = data.featureBranches.filter(
+    (b) => b.status === "archived",
+  ).length;
+  const opsFor = (branchId: number) =>
+    data.branchOps.filter((op) => op.branchId === branchId);
+  const inputCls =
+    "w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--text)]";
+  const chipCls =
+    "inline-flex items-center gap-1 rounded-full border border-[var(--border)] px-2.5 py-1 text-xs font-bold text-[var(--dim)] disabled:opacity-50";
+
+  const confirmButton = (
+    key: string,
+    label: string,
+    confirmLabel: string,
+    action: () => void,
+    danger = false,
+  ) =>
+    confirmKey === key ? (
+      <span className="inline-flex flex-wrap items-center gap-1.5">
+        <button
+          type="button"
+          aria-label={confirmLabel}
+          onClick={action}
+          className="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-bold"
+          style={{
+            borderColor: danger ? "var(--accent-red)" : "#ff8a00",
+            color: danger ? "var(--accent-red)" : "#ffb066",
+          }}
+        >
+          {confirmLabel}
+        </button>
+        <button
+          type="button"
+          aria-label="Cancel confirmation"
+          onClick={() => setConfirmKey(null)}
+          className={chipCls}
+        >
+          Keep
+        </button>
+      </span>
+    ) : (
+      <button
+        type="button"
+        aria-label={label}
+        onClick={() => setConfirmKey(key)}
+        className={chipCls}
+        style={danger ? { color: "var(--accent-red)" } : undefined}
+      >
+        {label}
+      </button>
+    );
+
+  return (
+    <div>
+      <div className="flex flex-wrap items-center gap-2">
+        <p className="min-w-0 flex-1 text-xs leading-relaxed text-[var(--dim)]">
+          {data.featureBranches.length === 0
+            ? "No feature branches yet. Records track separate branches at once; real existence is checked live against GitHub."
+            : `${visible.length} branch record${visible.length === 1 ? "" : "s"} · real branches matched live from GitHub.`}
+        </p>
+        <button
+          type="button"
+          aria-expanded={creating}
+          aria-label={creating ? "Close new feature branch form" : "New feature branch"}
+          onClick={() => setCreating((prev) => !prev)}
+          disabled={!data.canSync}
+          className="inline-flex shrink-0 items-center gap-1 rounded-full px-3 py-1.5 text-xs font-bold text-[#1a0d00] disabled:opacity-50"
+          style={{ background: "#ff8a00" }}
+        >
+          <Plus size={14} aria-hidden="true" /> New branch
+        </button>
+      </div>
+      {!data.canSync && (
+        <p className="mt-1.5 text-xs text-[var(--dim)]">
+          Only Riss or Dayne themselves, open in Muse, can manage feature
+          branches — guests and Muse agents can't.
+        </p>
+      )}
+      {(data.repo.branchesError || data.forkRepo.branchesError) && (
+        <p className="mt-1.5 text-xs font-semibold text-[var(--accent-red)]">
+          {data.repo.branchesError ?? data.forkRepo.branchesError} Branch
+          existence below may be stale — nothing is guessed.
+        </p>
+      )}
+      {note && (
+        <p role="status" className="mt-2 text-sm leading-relaxed">
+          {note}
+        </p>
+      )}
+
+      {creating && (
+        <form
+          className="panel-in mt-3 space-y-2.5 rounded-2xl border border-[#ff8a00]/60 bg-[var(--surface)] p-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!formName.trim()) {
+              setNameError("Give the branch a name like feat/my-thing first.");
+              return;
+            }
+            setNameError("");
+            create.mutate();
+          }}
+        >
+          <label className="block text-xs font-bold text-[var(--dim)]">
+            Branch name
+            <input
+              {...FIELDS.createFeatureBranch.name}
+              aria-label="Branch name, like feat/my-thing"
+              className={`${inputCls} mt-1 font-mono`}
+              value={formName}
+              onChange={(e) => setFormName(e.target.value)}
+              placeholder="feat/my-thing"
+            />
+            {nameError && (
+              <span role="alert" className="mt-1 block font-semibold text-[var(--accent-red)]">
+                {nameError}
+              </span>
+            )}
+          </label>
+          <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Repository">
+            {(
+              [
+                { key: "dev", label: "🐦 dev · gemquota/us" },
+                { key: "pub", label: "💞 pub · rissaann139/us" },
+              ] as const
+            ).map((repo) => (
+              <button
+                key={repo.key}
+                type="button"
+                aria-pressed={formRepo === repo.key}
+                aria-label={`Repository ${repo.label}`}
+                onClick={() => setFormRepo(repo.key)}
+                className="rounded-full border px-3 py-1.5 text-xs font-bold"
+                style={{
+                  borderColor: formRepo === repo.key ? "#ff8a00" : "var(--border)",
+                  color: formRepo === repo.key ? "#ffb066" : "var(--dim)",
+                  background: formRepo === repo.key ? "var(--surface-2)" : "transparent",
+                }}
+              >
+                {repo.label}
+              </button>
+            ))}
+          </div>
+          {formRepo === "pub" && (
+            <p className="text-xs leading-relaxed text-[var(--dim)]">
+              💞 pub is Riss's repo — Gang never pushes there. A creation
+              request asks Riss's Muse, with her approval on her side.
+            </p>
+          )}
+          <label className="block text-xs font-bold text-[var(--dim)]">
+            Purpose
+            <input
+              {...FIELDS.createFeatureBranch.purpose}
+              aria-label="Purpose of this feature branch"
+              className={`${inputCls} mt-1`}
+              value={formPurpose}
+              onChange={(e) => setFormPurpose(e.target.value)}
+              placeholder="What is this branch for?"
+            />
+          </label>
+          <label className="flex items-start gap-2 text-xs leading-relaxed text-[var(--dim)]">
+            <input
+              type="checkbox"
+              aria-label="Also queue real branch creation on GitHub via Gang"
+              checked={formRequestCreate}
+              onChange={(e) => setFormRequestCreate(e.target.checked)}
+              className="mt-0.5 h-4 w-4 shrink-0"
+            />
+            <span>
+              Also queue real creation on GitHub (Gang executes outside the
+              Space; reads queued until confirmed with evidence). Untick for
+              a record-only plan.
+            </span>
+          </label>
+          <button
+            type="submit"
+            disabled={create.isPending}
+            className="flex h-9 w-full items-center justify-center gap-1.5 rounded-full text-sm font-bold text-[#1a0d00] disabled:opacity-50"
+            style={{ background: "#ff8a00" }}
+          >
+            {create.isPending ? (
+              <LoaderCircle size={15} className="animate-spin" aria-hidden="true" />
+            ) : (
+              <GitFork size={15} aria-hidden="true" />
+            )}
+            Record branch{formRequestCreate ? " + queue creation" : ""}
+          </button>
+        </form>
+      )}
+
+      {visible.length === 0 && !creating && (
+        <p className="mt-3 rounded-2xl border border-dashed border-[var(--border)] p-3 text-sm leading-relaxed text-[var(--dim)]">
+          🌱 Nothing here yet — press <strong>New branch</strong> to plan one
+          (e.g. <code>feat/drawer-polish</code>). Several can run at once,
+          each with its own status, purpose and queued git operations. No
+          branch is invented: a record shows "not on GitHub yet" until the
+          real branch is seen there.
+        </p>
+      )}
+
+      <ul className="mt-3 space-y-2.5">
+        {visible.map((branch) => {
+          const meta = FEATURE_STATUS_META[branch.status];
+          const expanded = expandedId === branch.id;
+          const ops = opsFor(branch.id);
+          const latestOp = ops[0];
+          const inFlight = ops.some(
+            (op) => op.status === "queued" || op.status === "running",
+          );
+          return (
+            <li
+              key={branch.id}
+              className="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)]"
+            >
+              <button
+                type="button"
+                aria-expanded={expanded}
+                aria-label={`Feature branch ${branch.name}, ${meta.label}, ${branch.githubSha ? "on GitHub" : "not on GitHub yet"} — ${expanded ? "collapse" : "expand"}`}
+                onClick={() => setExpandedId(expanded ? null : branch.id)}
+                className="block w-full p-3 text-left"
+              >
+                <span className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-sm font-bold">
+                  <span aria-hidden="true">{branch.repo === "pub" ? "💞" : "🐦"}</span>
+                  <code className="break-all">{branch.name}</code>
+                  <span
+                    className="ml-auto inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-bold"
+                    style={{ borderColor: meta.color, color: meta.color }}
+                  >
+                    {meta.icon} {meta.label}
+                  </span>
+                  {expanded ? (
+                    <ChevronUp size={15} aria-hidden="true" className="shrink-0 text-[var(--dim)]" />
+                  ) : (
+                    <ChevronDown size={15} aria-hidden="true" className="shrink-0 text-[var(--dim)]" />
+                  )}
+                </span>
+                <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[var(--dim)]">
+                  {branch.githubSha ? (
+                    <span>
+                      🌐 on GitHub{" "}
+                      <code className="font-mono font-bold text-[var(--text)]">
+                        {branch.githubSha.slice(0, 7)}
+                      </code>
+                    </span>
+                  ) : (
+                    <span>○ not on GitHub yet</span>
+                  )}
+                  <span>
+                    base {branch.baseRef}
+                    {branch.baseSha ? ` @ ${branch.baseSha.slice(0, 7)}` : ""}
+                  </span>
+                  <span>{NAME[branch.owner]}</span>
+                  {latestOp && (
+                    <span style={{ color: BRANCH_OP_META[latestOp.status].color }}>
+                      {BRANCH_OP_META[latestOp.status].icon} {latestOp.kind}{" "}
+                      {BRANCH_OP_META[latestOp.status].label}
+                    </span>
+                  )}
+                </span>
+                {branch.purpose && (
+                  <span className="mt-1 block text-xs leading-relaxed text-[var(--dim)]">
+                    {branch.purpose}
+                  </span>
+                )}
+              </button>
+              {expanded && (
+                <div className="space-y-3 border-t border-[var(--border)] px-3 pb-3 pt-2.5 text-sm">
+                  <p className="text-xs leading-relaxed text-[var(--dim)]">
+                    {branch.repo === "pub" ? "💞 rissaann139/us" : "🐦 gemquota/us"}{" "}
+                    · base {branch.baseRef}
+                    {branch.baseSha ? ` @ ${branch.baseSha.slice(0, 7)}` : " (base SHA unknown)"}{" "}
+                    · owner {NAME[branch.owner]} · recorded by{" "}
+                    {NAME[branch.createdBy]} {syncStamp(branch.createdAt)} ·
+                    updated {syncStamp(branch.updatedAt)}
+                    {branch.githubUrl && (
+                      <>
+                        {" · "}
+                        <a
+                          href={branch.githubUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="font-bold underline decoration-dotted underline-offset-2"
+                        >
+                          view on GitHub
+                        </a>
+                      </>
+                    )}
+                    {branch.linkedSyncRunIds.length > 0 &&
+                      ` · sync runs ${branch.linkedSyncRunIds.map((id) => `#${id}`).join(", ")}`}
+                  </p>
+
+                  <div>
+                    <p className="text-xs font-bold text-[var(--dim)]">Status</p>
+                    <div className="mt-1.5 flex flex-wrap gap-1.5" role="group" aria-label={`Status for ${branch.name}`}>
+                      {(
+                        Object.keys(FEATURE_STATUS_META) as FeatureBranch["status"][]
+                      ).map((status) => (
+                        <button
+                          key={status}
+                          type="button"
+                          aria-pressed={branch.status === status}
+                          aria-label={`Set ${branch.name} status to ${FEATURE_STATUS_META[status].label}`}
+                          disabled={!data.canSync || update.isPending}
+                          onClick={() => update.mutate({ id: branch.id, status })}
+                          className="rounded-full border px-2.5 py-1 text-xs font-bold disabled:opacity-50"
+                          style={{
+                            borderColor:
+                              branch.status === status
+                                ? FEATURE_STATUS_META[status].color
+                                : "var(--border)",
+                            color:
+                              branch.status === status
+                                ? FEATURE_STATUS_META[status].color
+                                : "var(--dim)",
+                            background:
+                              branch.status === status
+                                ? "var(--surface-2)"
+                                : "transparent",
+                          }}
+                        >
+                          {FEATURE_STATUS_META[status].icon}{" "}
+                          {FEATURE_STATUS_META[status].label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <label className="block text-xs font-bold text-[var(--dim)]">
+                    Purpose
+                    <span className="mt-1 flex gap-1.5">
+                      <input
+                        aria-label={`Purpose for ${branch.name}`}
+                        {...FIELDS.updateFeatureBranch.purpose}
+                        className={inputCls}
+                        value={editPurpose[branch.id] ?? branch.purpose}
+                        onChange={(e) =>
+                          setEditPurpose((prev) => ({
+                            ...prev,
+                            [branch.id]: e.target.value,
+                          }))
+                        }
+                      />
+                      <button
+                        type="button"
+                        aria-label={`Save purpose for ${branch.name}`}
+                        disabled={!data.canSync || update.isPending}
+                        onClick={() =>
+                          update.mutate({
+                            id: branch.id,
+                            purpose: editPurpose[branch.id] ?? branch.purpose,
+                          })
+                        }
+                        className={chipCls}
+                      >
+                        Save
+                      </button>
+                    </span>
+                  </label>
+                  <label className="block text-xs font-bold text-[var(--dim)]">
+                    Notes
+                    <span className="mt-1 flex gap-1.5">
+                      <input
+                        aria-label={`Notes for ${branch.name}`}
+                        {...FIELDS.updateFeatureBranch.notes}
+                        className={inputCls}
+                        value={editNotes[branch.id] ?? branch.notes}
+                        onChange={(e) =>
+                          setEditNotes((prev) => ({
+                            ...prev,
+                            [branch.id]: e.target.value,
+                          }))
+                        }
+                        placeholder="Blockers, links, next step…"
+                      />
+                      <button
+                        type="button"
+                        aria-label={`Save notes for ${branch.name}`}
+                        disabled={!data.canSync || update.isPending}
+                        onClick={() =>
+                          update.mutate({
+                            id: branch.id,
+                            notes: editNotes[branch.id] ?? branch.notes,
+                          })
+                        }
+                        className={chipCls}
+                      >
+                        Save
+                      </button>
+                    </span>
+                  </label>
+
+                  <div>
+                    <p className="text-xs font-bold text-[var(--dim)]">
+                      Real git operations (Gang-executed, evidence-confirmed)
+                    </p>
+                    <div className="mt-1.5 flex flex-wrap gap-1.5">
+                      {!branch.githubSha &&
+                        confirmButton(
+                          `create-${branch.id}`,
+                          "🌿 Queue create on GitHub",
+                          `Yes, queue create ${branch.name}`,
+                          () => requestOp.mutate({ branchId: branch.id, kind: "create" }),
+                        )}
+                      {branch.githubSha &&
+                        branch.status !== "merged" &&
+                        confirmButton(
+                          `merge-${branch.id}`,
+                          "🔀 Queue merge into main",
+                          `Yes, queue merge ${branch.name} into main`,
+                          () => requestOp.mutate({ branchId: branch.id, kind: "merge" }),
+                        )}
+                      {branch.githubSha &&
+                        confirmButton(
+                          `delete-git-${branch.id}`,
+                          "🗑 Queue delete branch on GitHub",
+                          `Yes, queue delete ${branch.name} on GitHub`,
+                          () => requestOp.mutate({ branchId: branch.id, kind: "delete" }),
+                          true,
+                        )}
+                      {branch.status !== "archived" ? (
+                        <button
+                          type="button"
+                          aria-label={`Archive record ${branch.name}`}
+                          disabled={!data.canSync || update.isPending}
+                          onClick={() =>
+                            update.mutate({ id: branch.id, status: "archived" })
+                          }
+                          className={chipCls}
+                        >
+                          🗄 Archive record
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          aria-label={`Unarchive record ${branch.name}`}
+                          disabled={!data.canSync || update.isPending}
+                          onClick={() =>
+                            update.mutate({ id: branch.id, status: "planned" })
+                          }
+                          className={chipCls}
+                        >
+                          ↩ Unarchive
+                        </button>
+                      )}
+                      {confirmButton(
+                        `delete-record-${branch.id}`,
+                        "Delete record",
+                        `Yes, delete record ${branch.name} (git untouched)`,
+                        () => remove.mutate(branch.id),
+                        true,
+                      )}
+                    </div>
+                    {inFlight && (
+                      <p className="mt-1.5 text-xs text-[var(--dim)]">
+                        An operation is in flight for this branch — it reads
+                        queued/running until Gang confirms with evidence.
+                      </p>
+                    )}
+                  </div>
+
+                  {ops.length > 0 && (
+                    <ul className="space-y-1.5" aria-label={`Operations for ${branch.name}`}>
+                      {ops.slice(0, 5).map((op) => (
+                        <li
+                          key={op.id}
+                          className="rounded-xl border border-[var(--border)] bg-[var(--surface-2)] px-2.5 py-2 text-xs leading-relaxed"
+                        >
+                          <span
+                            className="font-bold"
+                            style={{ color: BRANCH_OP_META[op.status].color }}
+                          >
+                            {BRANCH_OP_META[op.status].icon} #{op.id} {op.kind} —{" "}
+                            {BRANCH_OP_META[op.status].label}
+                          </span>{" "}
+                          <span className="text-[var(--dim)]">
+                            {syncStamp(op.createdAt)} · {NAME[op.requestedBy]}
+                            {op.evidenceSha
+                              ? ` · evidence ${op.evidenceSha.slice(0, 7)}`
+                              : ""}
+                          </span>
+                          <span className="block text-[var(--dim)]">{op.summary}</span>
+                          {op.detail && (
+                            <span className="block text-[var(--dim)]">{op.detail}</span>
+                          )}
+                          {(op.status === "queued" || op.status === "running") &&
+                            data.canSync && (
+                              <button
+                                type="button"
+                                aria-label={`Cancel operation ${op.id}`}
+                                onClick={() => cancelOp.mutate(op.id)}
+                                className={`${chipCls} mt-1`}
+                              >
+                                Cancel op
+                              </button>
+                            )}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+
+      {archivedCount > 0 && (
+        <button
+          type="button"
+          aria-pressed={showArchived}
+          aria-label={showArchived ? "Hide archived branch records" : `Show ${archivedCount} archived branch records`}
+          onClick={() => setShowArchived((prev) => !prev)}
+          className={`${chipCls} mt-3`}
+        >
+          {showArchived ? "Hide" : "Show"} archived ({archivedCount})
+        </button>
+      )}
+
+      {data.unmanagedBranches.length > 0 && (
+        <div className="mt-4">
+          <p className="text-xs font-bold text-[var(--dim)]">
+            On GitHub, no record here (unmanaged)
+          </p>
+          <ul className="mt-1.5 space-y-1.5">
+            {data.unmanagedBranches.map((branch) => (
+              <li
+                key={`${branch.repo}:${branch.name}`}
+                className="flex flex-wrap items-center gap-x-2 gap-y-0.5 rounded-xl border border-dashed border-[var(--border)] px-2.5 py-2 text-xs"
+              >
+                <span aria-hidden="true">{branch.repo === "pub" ? "💞" : "🐦"}</span>
+                <a
+                  href={branch.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="break-all font-mono font-bold underline decoration-dotted underline-offset-2"
+                >
+                  {branch.name}
+                </a>
+                <code className="font-mono text-[var(--dim)]">
+                  {branch.sha.slice(0, 7)}
+                </code>
+                <span className="text-[var(--dim)]">real branch, untracked</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <p className="mt-3 text-[11px] leading-relaxed text-[var(--dim)]">
+        Branch existence + tip SHAs are read live from GitHub
+        {data.forkRepo.branchesFetchedAt
+          ? ` (🐦 fetched ${syncStamp(data.forkRepo.branchesFetchedAt)})`
+          : ""}
+        . Ahead/behind is not shown — this feed doesn't carry it, and it is
+        never guessed.
+      </p>
+    </div>
+  );
+}
+
 function SyncDrawer({
   onLayoutChange,
 }: {
@@ -11139,29 +11825,31 @@ function SyncDrawer({
     try {
       // v2 key/default restored with the two-lane view: the
       // branch module takes a little over half by default.
-      const raw = window.localStorage.getItem("sync-drawer-branch-ratio-v2");
+      const raw = window.localStorage.getItem("sync-drawer-branch-ratio-v3");
       const parsed = raw === null ? NaN : Number(raw);
       return Number.isFinite(parsed) && parsed >= 0.1 && parsed <= 0.9
         ? parsed
-        : 0.58;
+        : 0.42;
     } catch {
-      return 0.58;
+      return 0.42;
     }
   });
   const persistBranchRatio = (ratio: number) => {
     try {
-      window.localStorage.setItem("sync-drawer-branch-ratio-v2", String(ratio));
+      window.localStorage.setItem("sync-drawer-branch-ratio-v3", String(ratio));
     } catch {
       // Per-device persistence is best-effort; the drag still works.
     }
   };
-  // Accordion drawer (Dayne, 2026-12-26): two segments under the
-  // three version lines — 1) branches/commits, 2) Sync button +
-  // Sync log — each collapsible/expandable independently of the
-  // other (both may be open, either, or neither). Expand state
-  // persists per device in localStorage; both start expanded.
-  // When both are open the draggable divider still splits the
-  // height between them; a lone open segment takes it all.
+  // Accordion drawer (Dayne, 2026-12-26): three segments under
+  // the three version lines — branches/commits, feature
+  // branches, Sync button + Sync log — each collapsible
+  // independently (any combination open). Expand state and
+  // segment ORDER persist per device in localStorage; long-press
+  // a segment header to lift it and drag it up/down to reorder
+  // (Alt+ArrowUp/Down on the focused header does the same).
+  // Visual order is CSS flex order, so segments keep their DOM
+  // place and internal state while they move.
   const readAccordion = (key: string): boolean => {
     try {
       return window.localStorage.getItem(key) !== "0";
@@ -11169,36 +11857,192 @@ function SyncDrawer({
       return true;
     }
   };
-  const [branchesOpen, setBranchesOpen] = useState<boolean>(() =>
-    readAccordion("sync-drawer-accordion-branches"),
+  const [segmentOpen, setSegmentOpen] = useState<Record<SyncSegmentId, boolean>>(
+    () => ({
+      branches: readAccordion("sync-drawer-accordion-branches"),
+      features: readAccordion("sync-drawer-accordion-features"),
+      sync: readAccordion("sync-drawer-accordion-sync"),
+    }),
   );
-  const [syncOpen, setSyncOpen] = useState<boolean>(() =>
-    readAccordion("sync-drawer-accordion-sync"),
-  );
-  const toggleBranches = () =>
-    setBranchesOpen((prev) => {
+  const branchesOpen = segmentOpen.branches;
+  const syncOpen = segmentOpen.sync;
+  const toggleSegment = (id: SyncSegmentId) =>
+    setSegmentOpen((prev) => {
       try {
         window.localStorage.setItem(
-          "sync-drawer-accordion-branches",
-          prev ? "0" : "1",
+          `sync-drawer-accordion-${id}`,
+          prev[id] ? "0" : "1",
         );
       } catch {
         // Best-effort per-device persistence.
       }
-      return !prev;
+      return { ...prev, [id]: !prev[id] };
     });
-  const toggleSyncSegment = () =>
-    setSyncOpen((prev) => {
-      try {
-        window.localStorage.setItem(
-          "sync-drawer-accordion-sync",
-          prev ? "0" : "1",
-        );
-      } catch {
-        // Best-effort per-device persistence.
+  const toggleBranches = () => toggleSegment("branches");
+  const toggleSyncSegment = () => toggleSegment("sync");
+  const [segmentOrder, setSegmentOrder] = useState<SyncSegmentId[]>(() => {
+    const fallback: SyncSegmentId[] = ["branches", "features", "sync"];
+    try {
+      const raw = window.localStorage.getItem("sync-drawer-segment-order-v1");
+      const parsed = raw ? (JSON.parse(raw) as unknown) : null;
+      if (
+        Array.isArray(parsed) &&
+        parsed.length === 3 &&
+        fallback.every((id) => parsed.includes(id))
+      ) {
+        return parsed as SyncSegmentId[];
       }
-      return !prev;
+    } catch {
+      // Fall through to default order.
+    }
+    return fallback;
+  });
+  const persistSegmentOrder = (order: SyncSegmentId[]) => {
+    try {
+      window.localStorage.setItem(
+        "sync-drawer-segment-order-v1",
+        JSON.stringify(order),
+      );
+    } catch {
+      // Best-effort per-device persistence.
+    }
+  };
+  const moveSegment = (id: SyncSegmentId, dir: -1 | 1) => {
+    setSegmentOrder((prev) => {
+      const index = prev.indexOf(id);
+      const target = index + dir;
+      if (index < 0 || target < 0 || target >= prev.length) return prev;
+      const next = [...prev];
+      const [moved] = next.splice(index, 1);
+      if (!moved) return prev;
+      next.splice(target, 0, moved);
+      persistSegmentOrder(next);
+      return next;
     });
+  };
+  /* Long-press drag: press a segment header ~450ms (touch or
+     mouse) and it lifts; drag up/down and it swaps past its
+     neighbours live; release drops it and persists the order.
+     A quick tap still collapses/expands; movement before the
+     press lands cancels the lift so scrolling still works. */
+  const [draggingSegment, setDraggingSegment] =
+    useState<SyncSegmentId | null>(null);
+  const pressRef = useRef<{
+    id: SyncSegmentId;
+    startY: number;
+    timer: number;
+    active: boolean;
+  } | null>(null);
+  const suppressClickUntilRef = useRef(0);
+  const endPress = (persist: boolean) => {
+    const press = pressRef.current;
+    if (press) window.clearTimeout(press.timer);
+    if (press?.active) {
+      suppressClickUntilRef.current = Date.now() + 350;
+      if (persist) {
+        setSegmentOrder((prev) => {
+          persistSegmentOrder(prev);
+          return prev;
+        });
+      }
+    }
+    pressRef.current = null;
+    setDraggingSegment(null);
+  };
+  const headerDragProps = (id: SyncSegmentId) => ({
+    onPointerDown: (e: React.PointerEvent) => {
+      if ((e.target as Element).closest("[data-no-drag]")) return;
+      const timer = window.setTimeout(() => {
+        if (pressRef.current?.id === id) {
+          pressRef.current.active = true;
+          setDraggingSegment(id);
+          try {
+            navigator.vibrate?.(15);
+          } catch {
+            // Haptics are a nicety only.
+          }
+        }
+      }, 450);
+      pressRef.current = { id, startY: e.clientY, timer, active: false };
+    },
+    onPointerMove: (e: React.PointerEvent) => {
+      const press = pressRef.current;
+      if (!press || press.id !== id) return;
+      if (!press.active) {
+        if (Math.abs(e.clientY - press.startY) > 10) endPress(false);
+        return;
+      }
+      e.preventDefault();
+      const els = Array.from(
+        document.querySelectorAll<HTMLElement>("[data-sync-segment]"),
+      );
+      setSegmentOrder((prev) => {
+        const index = prev.indexOf(id);
+        if (index < 0) return prev;
+        let target = index;
+        for (const el of els) {
+          const other = el.dataset.syncSegment as SyncSegmentId;
+          if (other === id) continue;
+          const rect = el.getBoundingClientRect();
+          const mid = rect.top + rect.height / 2;
+          const otherIndex = prev.indexOf(other);
+          if (otherIndex > index && e.clientY > mid) target = otherIndex;
+          if (otherIndex < index && e.clientY < mid) target = otherIndex;
+        }
+        if (target === index) return prev;
+        const next = [...prev];
+        const [moved] = next.splice(index, 1);
+        if (!moved) return prev;
+        next.splice(target, 0, moved);
+        return next;
+      });
+    },
+    onPointerUp: () => endPress(true),
+    onPointerCancel: () => endPress(false),
+    onClickCapture: (e: React.MouseEvent) => {
+      if (Date.now() < suppressClickUntilRef.current) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    },
+    onKeyDown: (e: React.KeyboardEvent) => {
+      if (!e.altKey) return;
+      if (e.key === "ArrowUp") {
+        e.preventDefault();
+        moveSegment(id, -1);
+      } else if (e.key === "ArrowDown") {
+        e.preventDefault();
+        moveSegment(id, 1);
+      }
+    },
+  });
+  const openSegmentIds = segmentOrder.filter((id) => segmentOpen[id]);
+  const segmentStyle = (id: SyncSegmentId): React.CSSProperties => {
+    const order = segmentOrder.indexOf(id) * 2;
+    const lifted =
+      draggingSegment === id
+        ? {
+            transform: "scale(1.012)",
+            boxShadow: "0 14px 44px rgba(0,0,0,0.65)",
+            outline: "2px solid #ff8a00",
+            outlineOffset: "-2px",
+            zIndex: 5,
+            position: "relative" as const,
+            background: "var(--bg)",
+          }
+        : {};
+    if (!segmentOpen[id]) {
+      return { order, flexGrow: 0, flexShrink: 0, flexBasis: "auto", ...lifted };
+    }
+    if (openSegmentIds.length <= 1) {
+      return { order, flexGrow: 1, flexShrink: 1, flexBasis: 0, ...lifted };
+    }
+    const isFirst = openSegmentIds[0] === id;
+    const grow = isFirst
+      ? branchRatio
+      : (1 - branchRatio) / (openSegmentIds.length - 1);
+    return { order, flexGrow: grow, flexShrink: 1, flexBasis: 0, ...lifted };
+  };
   const modulesRef = useRef<HTMLDivElement>(null);
   const dividerDragRef = useRef(false);
   const [dividerDragging, setDividerDragging] = useState(false);
@@ -11206,9 +12050,13 @@ function SyncDrawer({
   // module keeps room for the tab row plus some lane content,
   // the next module keeps room for the Sync button and log head.
   const clampBranchRatio = (ratio: number, containerHeight: number) => {
+    const openCount = Math.max(2, openSegmentIds.length);
     const min = containerHeight > 0 ? Math.max(0.12, 130 / containerHeight) : 0.12;
-    const max = containerHeight > 0 ? Math.min(0.85, 1 - 160 / containerHeight) : 0.85;
-    return Math.min(Math.max(ratio, Math.min(min, 0.5)), Math.max(max, 0.5));
+    const max =
+      containerHeight > 0
+        ? Math.min(0.85, 1 - (160 * (openCount - 1)) / containerHeight)
+        : 0.7;
+    return Math.min(Math.max(ratio, Math.min(min, 0.42)), Math.max(max, 0.42));
   };
   const branchRatioFromPointer = (clientY: number): number | null => {
     const box = modulesRef.current?.getBoundingClientRect();
@@ -11223,7 +12071,7 @@ function SyncDrawer({
   useEffect(() => {
     onLayoutChange({ drawerPx: 0, viewportPx, scale: 1 });
   }, [viewportPx, onLayoutChange]);
-  const [syncTab, setSyncTab] = useState<SyncTab>("branches");
+  const [syncView, setSyncView] = useState<SyncView>("branches");
   // Which module's faint-ⓘ info panel is open (one at a time).
   const [openInfo, setOpenInfo] = useState<string | null>(null);
   const toggleInfo = (key: string) =>
@@ -11412,33 +12260,36 @@ function SyncDrawer({
                   <section
                     aria-label="Branches and history"
                     data-sync-module="branches"
+                    data-sync-segment="branches"
                     className="flex min-h-0 flex-col"
-                    style={
-                      branchesOpen
-                        ? {
-                            flexGrow: syncOpen ? branchRatio : 1,
-                            flexShrink: 1,
-                            flexBasis: 0,
-                          }
-                        : { flexGrow: 0, flexShrink: 0, flexBasis: "auto" }
-                    }
+                    style={segmentStyle("branches")}
                   >
-                    <div className="flex shrink-0 items-stretch border-y border-[var(--border)] bg-[var(--surface-2)]">
+                    <div
+                      {...headerDragProps("branches")}
+                      className="flex shrink-0 touch-none select-none items-stretch border-y border-[var(--border)] bg-[var(--surface-2)]"
+                      style={
+                        draggingSegment === "branches"
+                          ? { background: "#3a1c05" }
+                          : undefined
+                      }
+                    >
                       <button
                         type="button"
                         aria-expanded={branchesOpen}
                         aria-controls="sync-segment-branches"
                         aria-label={
                           branchesOpen
-                            ? "Collapse branches and commits segment"
-                            : "Expand branches and commits segment"
+                            ? "Collapse branches and commits segment. Long-press and drag to reorder segments, or Alt plus arrow keys."
+                            : "Expand branches and commits segment. Long-press and drag to reorder segments, or Alt plus arrow keys."
                         }
+                        title="Tap to collapse/expand · long-press + drag to reorder"
                         onClick={toggleBranches}
-                        className="flex h-9 min-h-0 min-w-0 flex-1 items-center gap-2 px-3 py-0 text-left text-xs font-bold leading-none text-[#ffb066]"
+                        className="flex h-9 min-h-0 min-w-0 items-center gap-1 px-2 py-0 text-left text-xs font-bold leading-none text-[#ffb066]"
                       >
+                        <GripVertical size={13} aria-hidden="true" className="shrink-0 opacity-50" />
                         <GitBranch size={14} aria-hidden="true" className="shrink-0" />
-                        <span className="min-w-0 flex-1 truncate">
-                          Branches &amp; commits
+                        <span className="hidden min-w-0 truncate min-[480px]:inline">
+                          Git
                         </span>
                         {branchesOpen ? (
                           <ChevronUp size={15} aria-hidden="true" className="shrink-0" />
@@ -11446,7 +12297,44 @@ function SyncDrawer({
                           <ChevronDown size={15} aria-hidden="true" className="shrink-0" />
                         )}
                       </button>
-                      <span className="flex shrink-0 items-center pr-1">
+                      {/* Branches|Commits switch in the segment title
+                          bar (Dayne, 2026-12-26): full-screen drawer,
+                          so both views show 💞 pub | 🐦 dev as two
+                          columns — no per-repo tabs. */}
+                      <div
+                        data-no-drag
+                        role="group"
+                        aria-label="Branches or commits"
+                        className="mx-auto flex shrink-0 items-center gap-0.5 self-center rounded-full border border-[var(--border)] bg-[var(--bg)] p-0.5"
+                      >
+                        {(
+                          [
+                            { key: "branches", label: "Branches" },
+                            { key: "commits", label: "Commits" },
+                          ] as { key: SyncView; label: string }[]
+                        ).map((view) => (
+                          <button
+                            key={view.key}
+                            type="button"
+                            aria-pressed={syncView === view.key}
+                            aria-label={`Show ${view.label.toLowerCase()} — pub and dev columns`}
+                            onClick={() => {
+                              setSyncView(view.key);
+                              if (!branchesOpen) toggleBranches();
+                            }}
+                            className="h-7 min-h-0 whitespace-nowrap rounded-full px-3 py-0 text-xs font-bold leading-none"
+                            style={{
+                              background:
+                                syncView === view.key ? "#ff8a00" : "transparent",
+                              color:
+                                syncView === view.key ? "#1a0d00" : "var(--dim)",
+                            }}
+                          >
+                            {view.label}
+                          </button>
+                        ))}
+                      </div>
+                      <span data-no-drag className="flex shrink-0 items-center pr-1">
                         <SyncInfoButton
                           label="branches and commits"
                           open={openInfo === "branches"}
@@ -11462,36 +12350,6 @@ function SyncDrawer({
                     {branchesOpen && (
                       <>
                         <div
-                          className="flex w-full shrink-0 px-0"
-                          role="group"
-                          aria-label="Branches and commit history"
-                        >
-                          {(
-                            [
-                              { key: "branches", label: "Branches" },
-                              { key: "pub", label: "💞 commits" },
-                              { key: "dev", label: "🐦 commits" },
-                            ] as { key: SyncTab; label: string }[]
-                          ).map((tab) => (
-                            <button
-                              key={tab.key}
-                              type="button"
-                              aria-pressed={syncTab === tab.key}
-                              aria-label={tab.label}
-                              onClick={() => setSyncTab(tab.key)}
-                              className="h-8 min-h-0 min-w-0 flex-1 whitespace-nowrap px-0 py-0 text-xs font-bold leading-none sm:text-sm"
-                              style={{
-                                background:
-                                  syncTab === tab.key ? "#ff8a00" : "transparent",
-                                color:
-                                  syncTab === tab.key ? "#1a0d00" : "var(--dim)",
-                              }}
-                            >
-                              {tab.label}
-                            </button>
-                          ))}
-                        </div>
-                        <div
                           id="sync-segment-branches"
                           className="min-h-0 flex-1 overflow-y-auto px-3 pb-3 pt-3 sm:px-4"
                         >
@@ -11503,8 +12361,10 @@ function SyncDrawer({
                                 each lane's recent commits on its own line,
                                 HEAD marked on the top node and the
                                 last-pulled commit marked on the pub lane.
-                                The 💞 / 🐦 commits tabs list each repo's
-                                fuller history. Real GitHub commits only —
+                                Flip the Branches|Commits switch in this
+                                segment's title bar for each repo's fuller
+                                history, still 💞 left and 🐦 right. Real
+                                GitHub commits only —
                                 if a fetch doesn't land, that says so
                                 plainly and nothing is invented.
                               </p>
@@ -11538,8 +12398,8 @@ function SyncDrawer({
                               )}
                             </p>
                           )}
-                          <div key={syncTab} className="panel-in">
-                            {syncTab === "branches" ? (
+                          <div key={syncView} className="panel-in">
+                            {syncView === "branches" ? (
                               <div className="grid grid-cols-2 gap-4 sm:gap-8">
                                 <SyncBranchLane
                                   title="💞 pub"
@@ -11547,8 +12407,8 @@ function SyncDrawer({
                                   color={PERSON_COLOR.riss}
                                   markSha={data.lastPulledSha}
                                   markLabel="last pulled"
-                                  onShowAll={() => setSyncTab("pub")}
-                                  showAllLabel="💞 commits"
+                                  onShowAll={() => setSyncView("commits")}
+                                  showAllLabel="commits"
                                 />
                                 <SyncBranchLane
                                   title="🐦 dev"
@@ -11556,24 +12416,42 @@ function SyncDrawer({
                                   color="#ff8a00"
                                   markSha={null}
                                   markLabel=""
-                                  onShowAll={() => setSyncTab("dev")}
-                                  showAllLabel="🐦 commits"
+                                  onShowAll={() => setSyncView("commits")}
+                                  showAllLabel="commits"
                                 />
                               </div>
-                            ) : syncTab === "pub" ? (
-                              <SyncCommitList
-                                repo={data.repo}
-                                markSha={data.lastPulledSha}
-                                markLabel="💞🐦🚧 last pulled"
-                                emptyText={`No repo commits to show — the GitHub fetch didn't land, and this drawer never invents them. Last pulled: ${data.lastPulledSha.slice(0, 7)}.`}
-                              />
                             ) : (
-                              <SyncCommitList
-                                repo={data.forkRepo}
-                                markSha={data.forkRepo.headSha}
-                                markLabel="🐦 HEAD"
-                                emptyText="No fork commits to show yet — push pending, or the GitHub fetch didn't land. Nothing is invented here."
-                              />
+                              <div className="grid grid-cols-2 gap-4 sm:gap-8">
+                                <div className="min-w-0">
+                                  <p className="text-sm font-bold" style={{ color: PERSON_COLOR.riss }}>
+                                    💞 pub commits
+                                  </p>
+                                  <p className="truncate text-xs text-[var(--dim)]">
+                                    {data.repo.fullName} · {data.repo.defaultBranch ?? "branch unknown"}
+                                  </p>
+                                  <SyncCommitList
+                                    repo={data.repo}
+                                    markSha={data.lastPulledSha}
+                                    markLabel="💞🐦🚧 last pulled"
+                                    emptyText={`No repo commits to show — the GitHub fetch didn't land, and this drawer never invents them. Last pulled: ${data.lastPulledSha.slice(0, 7)}.`}
+                                  />
+                                </div>
+                                <div className="min-w-0">
+                                  <p className="text-sm font-bold text-[#ff8a00]">
+                                    🐦 dev commits
+                                  </p>
+                                  <p className="truncate text-xs text-[var(--dim)]">
+                                    {data.forkRepo.fullName} · {data.forkRepo.defaultBranch ?? "branch unknown"}
+                                  </p>
+                                  <SyncCommitList
+                                    color="#ff8a00"
+                                    repo={data.forkRepo}
+                                    markSha={data.forkRepo.headSha}
+                                    markLabel="🐦 HEAD"
+                                    emptyText="No fork commits to show yet — push pending, or the GitHub fetch didn't land. Nothing is invented here."
+                                  />
+                                </div>
+                              </div>
                             )}
                           </div>
                         </div>
@@ -11586,16 +12464,20 @@ function SyncDrawer({
                       the combined sync module below; arrow keys
                       work too. The chosen split persists per
                       device. */}
-                  {branchesOpen && syncOpen && (
+                  {openSegmentIds.length >= 2 && (
                   <div
                     role="separator"
                     aria-orientation="horizontal"
-                    aria-label="Drag to resize the branches module"
+                    aria-label="Drag to resize the first open segment"
                     aria-valuemin={0}
                     aria-valuemax={100}
                     aria-valuenow={Math.round(branchRatio * 100)}
                     tabIndex={0}
                     data-sync-divider
+                    style={{
+                      order:
+                        segmentOrder.indexOf(openSegmentIds[0] ?? "branches") * 2 + 1,
+                    }}
                     className="relative flex h-6 shrink-0 cursor-row-resize touch-none select-none items-center"
                     onPointerDown={(e) => {
                       dividerDragRef.current = true;
@@ -11670,21 +12552,22 @@ function SyncDrawer({
                   <section
                     aria-label="Sync"
                     data-sync-module="next"
+                    data-sync-segment="sync"
                     className="flex min-h-0 flex-col"
-                    style={
-                      syncOpen
-                        ? {
-                            flexGrow: branchesOpen ? 1 - branchRatio : 1,
-                            flexShrink: 1,
-                            flexBasis: 0,
-                          }
-                        : { flexGrow: 0, flexShrink: 0, flexBasis: "auto" }
-                    }
+                    style={segmentStyle("sync")}
                   >
                     {/* Accordion segment 2 header (Dayne, 2026-12-26):
                         tap to collapse/expand the Sync button + Sync
                         log, independently of segment 1. */}
-                    <div className="flex shrink-0 items-stretch border-y border-[var(--border)] bg-[var(--surface-2)]">
+                    <div
+                      {...headerDragProps("sync")}
+                      className="flex shrink-0 touch-none select-none items-stretch border-y border-[var(--border)] bg-[var(--surface-2)]"
+                      style={
+                        draggingSegment === "sync"
+                          ? { background: "#3a1c05" }
+                          : undefined
+                      }
+                    >
                       <button
                         type="button"
                         aria-expanded={syncOpen}
@@ -11694,9 +12577,11 @@ function SyncDrawer({
                             ? "Collapse sync and log segment"
                             : "Expand sync and log segment"
                         }
+                        title="Tap to collapse/expand · long-press + drag to reorder"
                         onClick={toggleSyncSegment}
-                        className="flex h-9 min-h-0 min-w-0 flex-1 items-center gap-2 px-3 py-0 text-left text-xs font-bold leading-none text-[#ffb066]"
+                        className="flex h-9 min-h-0 min-w-0 flex-1 items-center gap-1.5 px-2 py-0 text-left text-xs font-bold leading-none text-[#ffb066]"
                       >
+                        <GripVertical size={13} aria-hidden="true" className="shrink-0 opacity-50" />
                         <History size={14} aria-hidden="true" className="shrink-0" />
                         <span className="min-w-0 flex-1 truncate">
                           Sync &amp; log
@@ -11707,7 +12592,7 @@ function SyncDrawer({
                           <ChevronDown size={15} aria-hidden="true" className="shrink-0" />
                         )}
                       </button>
-                      <span className="flex shrink-0 items-center pr-1">
+                      <span data-no-drag className="flex shrink-0 items-center pr-1">
                         <SyncInfoButton
                           label="sync and sync log"
                           open={openInfo === "sync"}
@@ -11902,6 +12787,113 @@ function SyncDrawer({
                       )}
                     </div>
                       </>
+                    )}
+                  </section>
+
+                  {/* Feature branches segment (Dayne, 2026-12-26):
+                      separate feature branches managed
+                      simultaneously, real GitHub matching, queued
+                      Gang-executed git operations. Joins the
+                      accordion + long-press reorder like the
+                      other segments. */}
+                  <section
+                    aria-label="Feature branches"
+                    data-sync-module="features"
+                    data-sync-segment="features"
+                    className="flex min-h-0 flex-col"
+                    style={segmentStyle("features")}
+                  >
+                    <div
+                      {...headerDragProps("features")}
+                      className="flex shrink-0 touch-none select-none items-stretch border-y border-[var(--border)] bg-[var(--surface-2)]"
+                      style={
+                        draggingSegment === "features"
+                          ? { background: "#3a1c05" }
+                          : undefined
+                      }
+                    >
+                      <button
+                        type="button"
+                        aria-expanded={segmentOpen.features}
+                        aria-controls="sync-segment-features"
+                        aria-label={
+                          segmentOpen.features
+                            ? "Collapse feature branches segment. Long-press and drag to reorder segments, or Alt plus arrow keys."
+                            : "Expand feature branches segment. Long-press and drag to reorder segments, or Alt plus arrow keys."
+                        }
+                        title="Tap to collapse/expand · long-press + drag to reorder"
+                        onClick={() => toggleSegment("features")}
+                        className="flex h-9 min-h-0 min-w-0 flex-1 items-center gap-1.5 px-2 py-0 text-left text-xs font-bold leading-none text-[#ffb066]"
+                      >
+                        <GripVertical size={13} aria-hidden="true" className="shrink-0 opacity-50" />
+                        <GitFork size={14} aria-hidden="true" className="shrink-0" />
+                        <span className="min-w-0 flex-1 truncate">
+                          Feature branches
+                          {data.featureBranches.filter((b) => b.status !== "archived").length > 0
+                            ? ` · ${data.featureBranches.filter((b) => b.status !== "archived").length}`
+                            : ""}
+                        </span>
+                        {segmentOpen.features ? (
+                          <ChevronUp size={15} aria-hidden="true" className="shrink-0" />
+                        ) : (
+                          <ChevronDown size={15} aria-hidden="true" className="shrink-0" />
+                        )}
+                      </button>
+                      <span data-no-drag className="flex shrink-0 items-center pr-1">
+                        <SyncInfoButton
+                          label="feature branches"
+                          open={openInfo === "features"}
+                          onToggle={() => {
+                            if (openInfo !== "features" && !segmentOpen.features) {
+                              toggleSegment("features");
+                            }
+                            toggleInfo("features");
+                          }}
+                        />
+                      </span>
+                    </div>
+                    {segmentOpen.features && (
+                      <div
+                        id="sync-segment-features"
+                        className="min-h-0 flex-1 overflow-y-auto px-3 pb-3 pt-3 sm:px-4"
+                      >
+                        {openInfo === "features" && (
+                          <SyncInfoPanel>
+                            <p>
+                              Plan and track several feature branches at
+                              once, each with its own status, purpose,
+                              owner and notes. A record is a plan — it
+                              never claims the branch exists. Real
+                              existence and tip SHAs are read live from
+                              GitHub's branch list and matched by name:
+                              matched shows the real SHA, unmatched
+                              reads "not on GitHub yet", and real
+                              branches with no record show as unmanaged.
+                            </p>
+                            <p>
+                              Creating, merging or deleting a real branch
+                              happens outside the Space: the buttons queue
+                              an operation for Gang (same token + evidence
+                              pattern as sync), and it reads queued /
+                              running / done / failed honestly — never
+                              done on press. 💞 pub is Riss's repo, so
+                              Gang asks Riss's Muse there and never
+                              pushes to it directly.
+                            </p>
+                            <p>
+                              Long-press any segment header in this drawer
+                              and drag to reorder the segments; the order
+                              sticks on this device.
+                            </p>
+                          </SyncInfoPanel>
+                        )}
+                        <FeatureBranchesPanel
+                          data={data}
+                          onState={(next) =>
+                            queryClient.setQueryData(["syncState"], next)
+                          }
+                        />
+                      </div>
                     )}
                   </section>
                 </>
@@ -12653,20 +13645,26 @@ export function App() {
   const noticesTitle = data?.settings.noticesTitle ?? "Notice board";
   const toolsTitle = data?.settings.toolsTitle ?? "Tools";
   const openNotices = data ? data.notices.filter((n) => !n.done).length : 0;
-  // The five top tabs, one row on phone and desktop alike. Badges:
-  // open notices on Us, inbox unread on More (no total-pieces count).
+  // The five top tabs at the very top of the page, no header
+  // above them (Dayne, 2026-12-26): Dev · Create · ♥ Home · Us ·
+  // More. Home sits centre with a heart, slightly darker inside
+  // a circular border; Create (left of home) and Us (right) wear
+  // the standard header accent colour; Dev and More on the
+  // outside are slightly less accented. Badges: open notices on
+  // Us, inbox unread on More (no total-pieces count).
   const parentTabs: Array<{
     id: ParentTab;
     label: string;
     icon: typeof House;
     badge?: number;
     badgeNoun?: string;
+    tier: "outer" | "accent" | "home";
   }> = [
-    { id: "home", label: "Home", icon: House },
-    { id: "make", label: "Make", icon: Palette },
-    { id: "us", label: "Us", icon: Users, badge: openNotices || undefined, badgeNoun: "open notices" },
-    { id: "dev", label: "Dev", icon: SlidersHorizontal },
-    { id: "more", label: "More", icon: Menu, badge: data?.inboxUnread || undefined, badgeNoun: "unread" },
+    { id: "dev", label: "Dev", icon: SlidersHorizontal, tier: "outer" },
+    { id: "make", label: "Create", icon: Palette, tier: "accent" },
+    { id: "home", label: "Home", icon: Heart, tier: "home" },
+    { id: "us", label: "Us", icon: Users, badge: openNotices || undefined, badgeNoun: "open notices", tier: "accent" },
+    { id: "more", label: "More", icon: Menu, badge: data?.inboxUnread || undefined, badgeNoun: "unread", tier: "outer" },
   ];
   const piecesHeading =
     piecesFilter === "all"
@@ -12941,47 +13939,19 @@ export function App() {
           }}
         >
       <main className="relative mx-auto w-full min-w-0 max-w-2xl overflow-x-clip px-4 pb-32">
-        {/* App bar: title + current section on the left, whose turn
-            it is on the right, then the five top tabs in one row —
-            Home · Make · Us · Dev · More (Dayne, 2026-12-26). Home
-            goes straight home; Make / Us / Dev / More open a sheet
-            under the tab bar. Sticky, always one tap away. */}
+        {/* Main menu at the very top, no header (Dayne,
+            2026-12-26): Dev · Create · ♥ Home · Us · More, home
+            centre in a darker circle, Create/Us accent, Dev/More
+            quieter outside. Create / Us / Dev / More open a sheet
+            under the menu; Home goes straight home. A slim row
+            under the menu keeps the current section and whose
+            turn it is visible. Sticky, always one tap away. */}
         <div className="sticky top-0 z-30 -mx-4 border-b border-[var(--border)]/70 bg-[var(--bg)]/92 px-4 pb-2 pt-safe backdrop-blur-md">
-          <div className="flex items-center gap-2 pt-2">
-            <p className="flex min-w-0 flex-1 items-baseline gap-2">
-              <span className="font-hand shrink-0 whitespace-nowrap text-xl font-bold leading-none sm:text-2xl">
-                <span style={{ color: PERSON_COLOR.riss }}>Riss</span>
-                <Heart size={14} className="mx-1 inline text-[var(--accent-red)]" fill="currentColor" />
-                <span style={{ color: PERSON_COLOR.dayne }}>Dayne</span>
-              </span>
-              <span className="min-w-0 truncate text-[11px] font-semibold uppercase tracking-widest text-[var(--dim)]">
-                {activeTabLabel}
-              </span>
-            </p>
-            {data ? (
-              <span
-                role="status"
-                aria-label={myTurn ? `Your turn, ${NAME[data.me]}` : `${NAME[data.turn]}'s turn`}
-                className="inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1.5 text-xs font-bold"
-                style={{ borderColor: PERSON_COLOR[data.turn], color: PERSON_COLOR[data.turn] }}
-              >
-                <span
-                  aria-hidden="true"
-                  className="h-2 w-2 rounded-full"
-                  style={{ backgroundColor: PERSON_COLOR[data.turn] }}
-                />
-                {myTurn ? "Your turn" : NAME[data.turn]}
-              </span>
-            ) : (
-              <span aria-hidden="true" className="w-16 shrink-0" />
-            )}
-          </div>
-
           <div data-nav-sheet>
             <nav
               aria-label="Space sections"
               role="tablist"
-              className="mt-2 grid grid-cols-5 gap-1.5 rounded-2xl border border-[var(--border)] bg-[var(--surface)]/85 p-1.5"
+              className="mt-2 grid grid-cols-5 items-end gap-1.5"
               onKeyDown={(e) => {
                 if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
                 const buttons = Array.from(
@@ -13013,18 +13983,70 @@ export function App() {
                     aria-expanded={tab.id === "home" ? undefined : sheetOpen}
                     aria-controls={tab.id === "home" ? undefined : `nav-sheet-${tab.id}`}
                     onClick={() => onParentTab(tab.id)}
-                    className="relative flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1.5 text-center text-xs font-bold leading-tight"
+                    className="relative flex min-w-0 flex-col items-center justify-end gap-0.5 px-1 py-1 text-center text-xs font-bold leading-tight"
                     style={{
-                      background: active
-                        ? "linear-gradient(90deg, var(--accent-red), var(--accent))"
-                        : sheetOpen
-                          ? "var(--surface-2)"
-                          : "transparent",
-                      color: active ? "#fff" : sheetOpen ? "var(--accent)" : "var(--dim)",
-                      boxShadow: active ? "0 6px 20px rgba(255,46,136,0.35)" : undefined,
+                      color:
+                        tab.tier === "home"
+                          ? "var(--text)"
+                          : active || sheetOpen
+                            ? "#fff"
+                            : tab.tier === "accent"
+                              ? "var(--accent)"
+                              : "var(--dim)",
+                      opacity: tab.tier === "outer" && !active && !sheetOpen ? 0.72 : 1,
                     }}
                   >
-                    <Icon size={16} className="shrink-0" aria-hidden="true" />
+                    {tab.tier === "home" ? (
+                      <span
+                        aria-hidden="true"
+                        className="relative flex h-12 w-12 items-center justify-center rounded-full border-2"
+                        style={{
+                          borderColor: "var(--accent)",
+                          /* Slightly darker than the accent tabs
+                             either side, active or not (Dayne,
+                             2026-12-26): near-black plum fill,
+                             accent heart + circular border. */
+                          background: active ? "#2a0512" : "rgba(0,0,0,0.72)",
+                          boxShadow: active
+                            ? "0 0 0 1px rgba(255,46,136,0.55), 0 6px 18px rgba(0,0,0,0.6)"
+                            : "inset 0 0 0 1px rgba(255,46,136,0.25)",
+                          color: "var(--accent)",
+                        }}
+                      >
+                        <Heart size={22} fill="currentColor" />
+                        {data && (
+                          <span
+                            aria-hidden="true"
+                            title={`${NAME[data.turn]}'s turn`}
+                            className="absolute -right-0.5 -top-0.5 h-3 w-3 rounded-full border-2 border-[var(--bg)]"
+                            style={{ backgroundColor: PERSON_COLOR[data.turn] }}
+                          />
+                        )}
+                      </span>
+                    ) : (
+                      <span
+                        aria-hidden="true"
+                        className="flex h-9 w-full items-center justify-center rounded-xl"
+                        style={{
+                          background:
+                            active || sheetOpen
+                              ? "linear-gradient(90deg, var(--accent-red), var(--accent))"
+                              : tab.tier === "accent"
+                                ? "var(--surface-2)"
+                                : "transparent",
+                          border:
+                            tab.tier === "accent"
+                              ? "1px solid var(--border)"
+                              : "1px solid transparent",
+                          boxShadow:
+                            active || sheetOpen
+                              ? "0 6px 20px rgba(255,46,136,0.35)"
+                              : undefined,
+                        }}
+                      >
+                        <Icon size={16} className="shrink-0" />
+                      </span>
+                    )}
                     <span className="min-w-0">{tab.label}</span>
                     {tab.badge !== undefined && tab.badge > 0 && (
                       <span
@@ -13038,23 +14060,40 @@ export function App() {
                         {tab.badge}
                       </span>
                     )}
-                    {tab.id === "home" && data && myTurn && (
-                      <span
-                        aria-hidden="true"
-                        className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-white shadow-[0_0_8px_rgba(255,255,255,0.9)]"
-                      />
-                    )}
                   </button>
                 );
               })}
             </nav>
+            {/* Slim status row: current section (breadcrumb) left,
+                whose turn it is right — the turn also dots the
+                home heart in that person's colour. */}
+            <div className="mt-1 flex items-center gap-2 px-1">
+              <span className="min-w-0 flex-1 truncate text-[11px] font-semibold uppercase tracking-widest text-[var(--dim)]">
+                {activeTabLabel}
+              </span>
+              {data && (
+                <span
+                  role="status"
+                  aria-label={myTurn ? `Your turn, ${NAME[data.me]}` : `${NAME[data.turn]}'s turn`}
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-bold"
+                  style={{ borderColor: PERSON_COLOR[data.turn], color: PERSON_COLOR[data.turn] }}
+                >
+                  <span
+                    aria-hidden="true"
+                    className="h-1.5 w-1.5 rounded-full"
+                    style={{ backgroundColor: PERSON_COLOR[data.turn] }}
+                  />
+                  {myTurn ? "Your turn" : `${NAME[data.turn]}'s turn`}
+                </span>
+              )}
+            </div>
             {openSheet && (
               <div
                 id={`nav-sheet-${openSheet}`}
                 role="menu"
                 aria-label={
                   openSheet === "make"
-                    ? "Make — pieces and studio makers"
+                    ? "Create — pieces and studio makers"
                     : openSheet === "us"
                       ? "Us — notes, therapist, score chart and past projects"
                       : openSheet === "dev"
@@ -13066,7 +14105,7 @@ export function App() {
                 <p className="flex items-center justify-between gap-2 px-1 pb-2">
                   <span className="font-hand text-2xl font-bold leading-none text-[var(--accent)]">
                     {openSheet === "make"
-                      ? "Make"
+                      ? "Create"
                       : openSheet === "us"
                         ? "Us"
                         : openSheet === "dev"
@@ -13995,7 +15034,7 @@ export function App() {
               />
             </div>
 
-            {/* Studio (under Make): tools, collage and roasts, one at a time */}
+            {/* Studio (under Create): tools, collage and roasts, one at a time */}
             <div
               role="tabpanel"
               aria-label="Studio"

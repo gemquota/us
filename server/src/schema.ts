@@ -424,3 +424,57 @@ export const syncRuns = sqliteTable("sync_runs", {
   updatedAt: stamp("updated_at"),
   completedAt: integer("completed_at", { mode: "timestamp_ms" }),
 });
+
+/* Feature branches (Dayne, 2026-12-26): records for separate
+   feature branches managed simultaneously in the SYNC drawer.
+   A record is a plan/tracker — it never claims the branch exists
+   on GitHub. Real existence comes only from the live branch list
+   fetched from GitHub (info/refs) and matched by repo+name;
+   unmatched reads "not on GitHub yet". baseSha is the real HEAD
+   SHA observed when the record was made (null if unknown). */
+export const featureBranches = sqliteTable("feature_branches", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name").notNull(),
+  repo: text("repo", { enum: ["pub", "dev"] }).notNull(),
+  baseRef: text("base_ref").notNull().default("main"),
+  baseSha: text("base_sha"),
+  purpose: text("purpose").notNull().default(""),
+  status: text("status", {
+    enum: ["planned", "active", "blocked", "ready", "merged", "archived"],
+  }).notNull().default("planned"),
+  owner: person("owner").notNull(),
+  notes: text("notes").notNull().default(""),
+  linkedSyncRunIds: text("linked_sync_run_ids").notNull().default("[]"),
+  createdBy: person("created_by").notNull(),
+  createdAt: stamp("created_at"),
+  updatedAt: stamp("updated_at"),
+  archivedAt: integer("archived_at", { mode: "timestamp_ms" }),
+});
+
+/* Branch operations queue: creating/merging/deleting a REAL git
+   branch happens outside the Space (Gang via GitHub, with the
+   usual approval on Dayne's side; pub is Riss's repo and needs
+   her Muse). Pressing an op button records a queued request and
+   dispatches Gang with a single-use token; only confirmBranchOp
+   presenting that token with evidence SHA marks it done. Queued
+   is never shown as done. */
+export const branchOps = sqliteTable("branch_ops", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  branchId: integer("branch_id"),
+  kind: text("kind", { enum: ["create", "merge", "delete"] }).notNull(),
+  repo: text("repo", { enum: ["pub", "dev"] }).notNull(),
+  branchName: text("branch_name").notNull(),
+  baseRef: text("base_ref"),
+  targetRef: text("target_ref"),
+  status: text("status", {
+    enum: ["queued", "running", "done", "failed", "cancelled"],
+  }).notNull().default("queued"),
+  token: text("token"),
+  requestedBy: person("requested_by").notNull(),
+  summary: text("summary").notNull().default(""),
+  detail: text("detail"),
+  evidenceSha: text("evidence_sha"),
+  createdAt: stamp("created_at"),
+  updatedAt: stamp("updated_at"),
+  completedAt: integer("completed_at", { mode: "timestamp_ms" }),
+});
