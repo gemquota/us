@@ -22,6 +22,28 @@ snapshot of the lines ages by a commit.
 
 ## vD:0.1.0-1 — 25-12-2026 · dev 🐦
 
+- Drawer review fixes (Dayne, 26-12-2026): legacy sync runs no
+  longer contradict themselves — they read "✅ Synced · legacy"
+  with a full muted hatched bar, no "1/6 stages", no stage dots
+  and no ? booleans; expanded, unrecorded stages read
+  "— not recorded (legacy run)" with only the evidenced pull
+  done. Collapsed cards now distinguish runs by seconds-precision
+  time, reason (e.g. manual · noop — already up to date) and
+  commit range (36a0c57 → 36a0c57). The close × is pinned
+  top-right of the drawer header, clear of the Sync button. On
+  phone (≤640px) the drawer is 88% of viewport width (desktop
+  keeps its content-sized ~330px) and the pub/dev lanes stack so
+  commit messages get the full width; the app behind still scales
+  by remaining/viewport. Header lines keep Dayne's vA:/vD:
+  prefixes and dd/MM-hh:mm dates, inset from both edges, with the
+  pub ℹ️ labelled commit history and the dev ℹ️ changelog. The
+  redundant up-to-date banner under Branches is gone (warning
+  only when behind/unknown). The four Sync log filters sit in one
+  equal-width row, zero counts dimmed. The Sync CTA is toned to
+  the host dark plum palette, labelled "Sync latest 💞 → 🐦",
+  with the module ⓘ moved to the Sync & log segment header. The
+  2-segment accordion and draggable divider are retained.
+
 - Sync connector line fits one row (Dayne, 26-12-2026): the
   dashed connector under the version lines wrapped after the
   "0" at drawer width ("… ✅ 0 / behind — up to date"). It now

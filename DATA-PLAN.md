@@ -398,3 +398,40 @@
   segment 1 header. Connector line exactly
   "💞 pub {sha} ┄▶ 🐦 dev · ✅ up to date" with dynamic
   hash/status.
+
+## Drawer review fixes (2026-12-26 02:20 AEST)
+- Dayne pasted review; Gang adjudication kept Dayne's deliberate
+  vA:/vD: prefixes and dd/MM-hh:mm dates (review's 25-12@
+  suggestion superseded), fixing spacing/overflow around them.
+- Legacy runs (real history read live: #1 25/12-17:51:34 and
+  #2 25/12-21:32:53 Brisbane, both legacy synced noops, pulled
+  36a0c57, pubSha unrecorded): "✅ Synced · legacy", full muted
+  hatched bar, no 1/6, no dots, no ? booleans; expanded
+  "— not recorded (legacy run)" except evidenced pull. The stray
+  single green dot was stage 5 (pull) lit — correct indexing,
+  wrong signal for legacy; removed with the dots. New runs keep
+  stage count, dots (dot i lit iff stage i done), booleans.
+- Collapsed cards distinguishable: seconds-precision stamp,
+  reason derived only from recorded summary/hashes
+  (manual · noop — already up to date), range 36a0c57 → 36a0c57
+  (legacy noop range evidenced by its own summary).
+- Close × pinned top-right header (32px target), removed from
+  branches segment header; backdrop renamed Dismiss.
+- Mobile ≤640px drawer 88vw; desktop content-sized ~330px; app
+  scale remaining/viewport retained. Lanes stack pub above dev
+  on phone, messages line-clamp-2 full width; side-by-side
+  ≥641px. Branch ratio default 0.58 under v2 storage key (old
+  split left dead void above Sync).
+- Header inset px-2, lines centred in padded area beside ×;
+  pub ℹ️ = commit history, dev ℹ️ = changelog (title+aria).
+- Up-to-date connector banner removed; warning only behind>0
+  or unknown. Filters: 4 equal-width one row, zero dimmed.
+- CTA dark plum gradient, "Sync latest 💞 → 🐦", no ℹ️ inside;
+  module ⓘ in Sync & log segment header (expands segment).
+- Accordion 2 segments + draggable divider retained. Pipeline,
+  data, locks untouched. Source-only snapshot to gemquota/us
+  main, commit "Drawer review fixes: legacy status, close
+  placement, mobile width, filters, CTA tone", fresh HEAD check
+  first (793dcc0 expected), scan clean, fresh list_commits
+  after; if approval pending, reported pending, not landed.
+  Ledger act_768dbaa244dc3366.

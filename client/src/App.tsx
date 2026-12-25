@@ -10362,6 +10362,25 @@ function syncStamp(iso: string | null): string {
   return `${get("day")}/${get("month")}-${get("hour")}:${get("minute")}`;
 }
 
+/* dd/MM-hh:mm:ss Brisbane, for sync-log minicards: two legacy runs
+   minutes apart with the same hash and summary must still read as
+   two different runs at a glance (Dayne, 2026-12-26). */
+function syncStampSeconds(iso: string | null): string {
+  if (!iso) return "pending";
+  const parts = new Intl.DateTimeFormat("en-AU", {
+    timeZone: "Australia/Brisbane",
+    day: "2-digit",
+    month: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(new Date(iso));
+  const get = (type: string) =>
+    parts.find((part) => part.type === type)?.value ?? "??";
+  return `${get("day")}/${get("month")}-${get("hour")}:${get("minute")}:${get("second")}`;
+}
+
 /* Elapsed time since an instant, Dayne's compact style: 44m,
    1h05m, then 2d03h. Recomputed on a tick so the age line stays
    honest while the drawer sits open. */
@@ -10397,9 +10416,9 @@ function syncDuration(ms: number | null): string | null {
    above them, and no border/pill/background around them (Dayne,
    2026-12-25) — centred, single line spacing, never wrapping,
    with the branch/commits module immediately underneath. The
-   drawer is exactly as wide as the longest line needs: this
    component measures its nowrap lines and reports the width up
-   via onMeasure, and the drawer sizes to it, capped at 90vw. */
+   via onMeasure; on desktop the drawer sizes to it, on phone the
+   drawer is 88vw and the lines centre in the padded header. */
 function SyncVersionLines({
   data,
   onMeasure,
@@ -10441,7 +10460,7 @@ function SyncVersionLines({
   const linkClass =
     "min-h-0 min-w-0 text-center font-semibold leading-[1.2] underline decoration-dotted underline-offset-2";
   const lineClass =
-    "mx-auto my-0 flex w-max flex-nowrap items-baseline justify-center gap-x-[0.6em] whitespace-nowrap text-center font-mono text-[12px] leading-[1.2] tracking-[-0.02em] min-[700px]:text-[13px]";
+    "mx-auto my-0 flex w-max flex-nowrap items-baseline justify-center gap-x-[0.6em] whitespace-nowrap text-center font-mono text-[11px] leading-[1.2] tracking-[-0.02em] min-[400px]:text-[12px] min-[700px]:text-[13px]";
   const line = (
     label: string,
     version: string,
@@ -10476,8 +10495,9 @@ function SyncVersionLines({
         href={infoUrl}
         target="_blank"
         rel="noreferrer"
-        className={linkClass}
+        className={`${linkClass} -m-1 inline-flex items-center justify-center self-center rounded-full p-1`}
         aria-label={infoLabel}
+        title={infoLabel}
       >
         {/* Lucide info icon, not the ℹ️ emoji — that rendered as a
             boxed glyph on Dayne's moto g57 (2026-12-25). */}
@@ -10498,14 +10518,14 @@ function SyncVersionLines({
         data.pubVersion,
         data.repo,
         `${data.repo.url}/commits/${data.repo.defaultBranch ?? "main"}`,
-        `${data.repo.fullName} commits on GitHub`,
+        `💞 pub commit history — ${data.repo.fullName} commits on GitHub`,
       )}
       {line(
         "dev 🐦",
         data.devVersion,
         data.forkRepo,
         `${data.forkRepo.url}/blob/main/CHANGELOG.md`,
-        `${data.forkRepo.fullName} changelog on GitHub`,
+        `🐦 dev changelog — ${data.forkRepo.fullName} CHANGELOG on GitHub`,
       )}
       <p data-sync-line className={lineClass}>
         <span>{syncAge(data.repo.headAt, now)}</span>
@@ -10566,9 +10586,10 @@ const SYNC_RUN_LABEL: Record<SyncRun["status"], string> = {
 };
 
 /* Boolean evidence as symbols, not words (Dayne, 2026-12-25):
-   ✅ yes · ❌ no · ○ not yet · ? not recorded (legacy runs).
-   The legend above the log and each symbol's title/aria-label
-   say what it means; the expanded card spells it out in words. */
+   ✅ yes · ❌ no · ○ not yet. Legacy runs (before stage tracking)
+   show no boolean symbols at all on the collapsed card and read
+   "— not recorded (legacy run)" expanded — a row of ? next to
+   "✅ Synced" contradicted itself (Dayne, 2026-12-26). */
 const SYNC_BOOLEANS: {
   key: keyof SyncRun["booleans"];
   icon: string;
@@ -10584,7 +10605,44 @@ const SYNC_BOOLEANS: {
 function syncBooleanSymbol(run: SyncRun, value: boolean | null): string {
   if (value === true) return "✅";
   if (value === false) return "❌";
-  return run.legacy ? "?" : "○";
+  return run.legacy ? "—" : "○";
+}
+
+/* Why a run happened / what it amounted to, derived only from what
+   the run itself recorded — never invented. Every run starts from
+   a manual Sync press; a synced run whose summary says already
+   up to date (or whose pub and pulled hashes match) is a noop. */
+function syncRunReason(run: SyncRun): string {
+  if (/already up to date/i.test(run.summary)) {
+    return "manual · noop — already up to date";
+  }
+  if (
+    run.status === "synced" &&
+    run.pubSha !== null &&
+    run.pulledSha !== null &&
+    run.pubSha === run.pulledSha
+  ) {
+    return "manual · noop — already up to date";
+  }
+  if (run.status === "failed") return "manual · failed";
+  if (run.status === "synced") return "manual · pulled latest";
+  return "manual · in progress";
+}
+
+/* Commit range for the collapsed card. Legacy runs recorded no
+   pubSha; when such a run synced as already-up-to-date, its own
+   summary evidences pub HEAD == last pulled == pulledSha, so the
+   honest range is pulled → pulled. Otherwise unknown stays "·······". */
+function syncRunRange(run: SyncRun): { from: string; to: string } {
+  const from =
+    run.pubSha ??
+    (run.legacy && /already up to date/i.test(run.summary)
+      ? run.pulledSha
+      : null);
+  return {
+    from: from ? from.slice(0, 7) : "·······",
+    to: run.pulledSha ? run.pulledSha.slice(0, 7) : "·······",
+  };
 }
 
 /* One sync-log entry: summary minicard (status icon, #id,
@@ -10606,12 +10664,21 @@ function SyncLogCard({
   const color = syncRunColor(run.status);
   const duration = syncDuration(run.durationMs);
   const doneCount = run.stages.filter((s) => s.status === "done").length;
+  const range = syncRunRange(run);
+  const reason = syncRunReason(run);
+  /* Legacy runs predate stage tracking: status, bar and card must
+     agree, so they read "✅ Synced · legacy" with a full muted
+     bar and NO stage count, stage dots or ? booleans implying a
+     partial run (Dayne, 2026-12-26). Only new runs show stages. */
+  const statusLabel = run.legacy
+    ? `${SYNC_RUN_LABEL[run.status]} · legacy`
+    : SYNC_RUN_LABEL[run.status];
   return (
     <li className="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)]">
       <button
         type="button"
         aria-expanded={expanded}
-        aria-label={`Sync #${run.id}, ${SYNC_RUN_LABEL[run.status]}, ${syncStamp(run.createdAt)} — ${expanded ? "collapse" : "expand"} for full sync log entry`}
+        aria-label={`Sync #${run.id}, ${statusLabel}, ${reason}, ${syncStampSeconds(run.createdAt)} — ${expanded ? "collapse" : "expand"} for full sync log entry`}
         onClick={onToggle}
         className="block w-full p-3 text-left"
       >
@@ -10619,13 +10686,13 @@ function SyncLogCard({
           <span aria-hidden="true">{SYNC_RUN_ICON[run.status]}</span>
           <span>#{run.id}</span>
           <span className="font-mono text-xs font-semibold text-[var(--dim)]">
-            {syncStamp(run.createdAt)}
+            {syncStampSeconds(run.createdAt)}
           </span>
           <span
             className="ml-auto inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-[11px] font-bold"
             style={{ borderColor: color, color }}
           >
-            {SYNC_RUN_LABEL[run.status]}
+            {statusLabel}
           </span>
           {expanded ? (
             <ChevronUp size={15} aria-hidden="true" className="shrink-0 text-[var(--dim)]" />
@@ -10635,52 +10702,74 @@ function SyncLogCard({
         </span>
         <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 font-mono text-xs text-[var(--dim)]">
           <span>
-            💞 {run.pubSha ? run.pubSha.slice(0, 7) : "·······"} → 🐦{" "}
-            {run.pulledSha ? run.pulledSha.slice(0, 7) : "·······"}
+            💞 {range.from} → 🐦 {range.to}
           </span>
+          <span className="font-sans font-semibold">{reason}</span>
           {run.behindCount !== null && <span>{run.behindCount} behind</span>}
           {duration && <span>⏱ {duration}</span>}
-          <span>
-            {doneCount}/{run.stages.length} stages
-          </span>
-        </span>
-        {/* Colour filling bar: fill % = stages completed / total. */}
-        <span
-          role="progressbar"
-          aria-valuenow={run.fillPercent}
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-label={`Sync progress ${run.fillPercent}% — ${doneCount} of ${run.stages.length} stages done`}
-          className="mt-2 block h-2 overflow-hidden rounded-full border border-[var(--border)] bg-[var(--bg)]"
-        >
-          <span
-            className="block h-full rounded-full transition-[width] duration-500"
-            style={{ width: `${run.fillPercent}%`, background: color }}
-          />
-        </span>
-        <span className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs">
-          <span className="flex items-center gap-1" aria-hidden="true">
-            {run.stages.map((stage) => (
-              <span
-                key={stage.key}
-                title={`${stage.label}: ${stage.status}`}
-                className="h-2 w-2 rounded-full"
-                style={{ background: syncStageColor(stage.status) }}
-              />
-            ))}
-          </span>
-          {SYNC_BOOLEANS.map(({ key, icon, label }) => (
-            <span
-              key={key}
-              title={`${label}: ${run.booleans[key] === true ? "yes" : run.booleans[key] === false ? "no" : run.legacy ? "not recorded" : "not yet"}`}
-              aria-label={`${label}: ${run.booleans[key] === true ? "yes" : run.booleans[key] === false ? "no" : run.legacy ? "not recorded" : "not yet"}`}
-              className="whitespace-nowrap"
-            >
-              {icon}
-              {syncBooleanSymbol(run, run.booleans[key])}
+          {!run.legacy && (
+            <span>
+              {doneCount}/{run.stages.length} stages
             </span>
-          ))}
+          )}
         </span>
+        {run.legacy ? (
+          /* Full-width muted legacy bar: the run completed; its
+             stages simply weren't recorded. Hatched so it never
+             reads as a measured 100% stage fill. */
+          <span
+            role="img"
+            aria-label="Legacy run — completed before stage tracking; stage progress not recorded"
+            title="Legacy run — completed before stage tracking; stage progress not recorded"
+            className="mt-2 block h-2 overflow-hidden rounded-full border border-[var(--border)]"
+            style={{
+              background:
+                "repeating-linear-gradient(45deg, rgba(47,191,113,0.55) 0 6px, rgba(47,191,113,0.25) 6px 12px)",
+            }}
+          />
+        ) : (
+          <>
+            {/* Colour filling bar: fill % = stages completed / total. */}
+            <span
+              role="progressbar"
+              aria-valuenow={run.fillPercent}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-label={`Sync progress ${run.fillPercent}% — ${doneCount} of ${run.stages.length} stages done`}
+              className="mt-2 block h-2 overflow-hidden rounded-full border border-[var(--border)] bg-[var(--bg)]"
+            >
+              <span
+                className="block h-full rounded-full transition-[width] duration-500"
+                style={{ width: `${run.fillPercent}%`, background: color }}
+              />
+            </span>
+            <span className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs">
+              {/* Stage dots in pipeline order: dot i is lit iff
+                  stage i is done (contact → overlay). */}
+              <span className="flex items-center gap-1" aria-hidden="true">
+                {run.stages.map((stage, index) => (
+                  <span
+                    key={stage.key}
+                    title={`Stage ${index + 1} ${stage.label}: ${stage.status}`}
+                    className="h-2 w-2 rounded-full"
+                    style={{ background: syncStageColor(stage.status) }}
+                  />
+                ))}
+              </span>
+              {SYNC_BOOLEANS.map(({ key, icon, label }) => (
+                <span
+                  key={key}
+                  title={`${label}: ${run.booleans[key] === true ? "yes" : run.booleans[key] === false ? "no" : "not yet"}`}
+                  aria-label={`${label}: ${run.booleans[key] === true ? "yes" : run.booleans[key] === false ? "no" : "not yet"}`}
+                  className="whitespace-nowrap"
+                >
+                  {icon}
+                  {syncBooleanSymbol(run, run.booleans[key])}
+                </span>
+              ))}
+            </span>
+          </>
+        )}
       </button>
       {expanded && (
         <div className="border-t border-[var(--border)] px-3 pb-3 pt-2.5 text-sm leading-relaxed">
@@ -10723,14 +10812,20 @@ function SyncLogCard({
               {run.versionLabel ? ` · ${run.versionLabel}` : ""}
             </p>
           )}
-          <p className="mt-1.5 text-xs text-[var(--dim)]">
-            {SYNC_BOOLEANS.map(({ key, icon, label }) => (
-              <span key={key} className="mr-2.5 whitespace-nowrap">
-                {icon} {label}{" "}
-                {syncBooleanSymbol(run, run.booleans[key])}
-              </span>
-            ))}
-          </p>
+          {run.legacy ? (
+            <p className="mt-1.5 text-xs text-[var(--dim)]">
+              🔔🔍📝🐦💾 — not recorded (legacy run)
+            </p>
+          ) : (
+            <p className="mt-1.5 text-xs text-[var(--dim)]">
+              {SYNC_BOOLEANS.map(({ key, icon, label }) => (
+                <span key={key} className="mr-2.5 whitespace-nowrap">
+                  {icon} {label}{" "}
+                  {syncBooleanSymbol(run, run.booleans[key])}
+                </span>
+              ))}
+            </p>
+          )}
           {run.comparison && (
             <div className="mt-2.5 rounded-xl border border-[var(--border)] bg-[var(--surface-2)] p-2.5">
               <p className="text-xs font-bold">📝 Comparison log entry</p>
@@ -10743,14 +10838,18 @@ function SyncLogCard({
             {run.stages.map((stage, index) => (
               <li key={stage.key} className="flex gap-2 text-xs leading-relaxed">
                 <span aria-hidden="true" className="shrink-0">
-                  {SYNC_STAGE_ICON[stage.status]}
+                  {stage.status === "unknown"
+                    ? "—"
+                    : SYNC_STAGE_ICON[stage.status]}
                 </span>
                 <span className="min-w-0">
                   <span className="font-bold">
                     {index + 1}. {stage.label}
                   </span>{" "}
                   <span style={{ color: syncStageColor(stage.status) }} className="font-semibold">
-                    {stage.status}
+                    {stage.status === "unknown"
+                      ? "not recorded (legacy run)"
+                      : stage.status}
                   </span>
                   {stage.at && (
                     <span className="font-mono text-[var(--dim)]">
@@ -10774,8 +10873,9 @@ function SyncLogCard({
           </ol>
           {run.legacy && (
             <p className="mt-2 text-xs text-[var(--dim)]">
-              Recorded before stage tracking — stages and booleans that
-              weren't recorded read ? rather than being invented.
+              Legacy run, recorded before stage tracking — only the
+              evidenced pull above is shown as done; everything else
+              reads — not recorded rather than being invented.
             </p>
           )}
         </div>
@@ -10991,7 +11091,10 @@ function SyncBranchLane({
                       )}
                     </span>
                   )}
-                  <span className="mt-0.5 block truncate text-[var(--dim)]">
+                  <span
+                    className="mt-0.5 block line-clamp-2 break-words text-[var(--dim)]"
+                    title={commit.message}
+                  >
                     {commit.message}
                   </span>
                   {index === 0 && isHead && repo.headMessage && (
@@ -11028,17 +11131,29 @@ function SyncDrawer({
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
   // Width the borderless version lines measured for themselves
-  // (the longest line). The drawer is just wide enough for that
-  // plus the header's px-1.5 breathing room (12px) and its 2px
-  // right border — the modules below have no side padding, so
-  // the branch/commits tab row spans the full drawer width edge
-  // to edge (Dayne, 2026-12-25) — capped at 90vw so a phone
-  // always keeps a sliver of app beside it.
+  // (the longest line). On desktop the drawer is just wide enough
+  // for that plus header breathing room and its 2px right border
+  // (~330px). On phone (≤640px) content-sizing starved the lanes
+  // — commit messages truncated to ~12 chars while the dimmed app
+  // kept most of the screen — so the drawer takes 88% of the
+  // viewport there and the app scales into the remaining 12%
+  // (Dayne, 2026-12-26).
   const [linesWidth, setLinesWidth] = useState<number | null>(null);
-  const drawerWidth =
-    linesWidth !== null
-      ? `min(${linesWidth + 14}px, 90vw)`
-      : "min(320px, 90vw)";
+  const [viewportPx, setViewportPx] = useState<number>(() =>
+    typeof window !== "undefined" ? window.innerWidth : 390,
+  );
+  useEffect(() => {
+    const onResize = () => setViewportPx(window.innerWidth);
+    onResize();
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
+  const isPhoneDrawer = viewportPx <= 640;
+  const drawerPx = isPhoneDrawer
+    ? Math.round(viewportPx * 0.88)
+    : // Lines + header padding (16) + gap (4) + close × (32) + border (2).
+      Math.min((linesWidth ?? 306) + 54, viewportPx * 0.9);
+  const drawerWidth = `${drawerPx}px`;
 
   // Draggable line spacer between the branch/commits module and
   // the module below it (sync button + Sync log + source zip),
@@ -11050,18 +11165,20 @@ function SyncDrawer({
   // per device in localStorage and is restored on reopen.
   const [branchRatio, setBranchRatio] = useState<number>(() => {
     try {
-      const raw = window.localStorage.getItem("sync-drawer-branch-ratio");
+      // v2 key: the old default left a dead black void above the
+      // Sync button on phone; stacked lanes need a taller share.
+      const raw = window.localStorage.getItem("sync-drawer-branch-ratio-v2");
       const parsed = raw === null ? NaN : Number(raw);
       return Number.isFinite(parsed) && parsed >= 0.1 && parsed <= 0.9
         ? parsed
-        : 0.52;
+        : 0.58;
     } catch {
-      return 0.52;
+      return 0.58;
     }
   });
   const persistBranchRatio = (ratio: number) => {
     try {
-      window.localStorage.setItem("sync-drawer-branch-ratio", String(ratio));
+      window.localStorage.setItem("sync-drawer-branch-ratio-v2", String(ratio));
     } catch {
       // Per-device persistence is best-effort; the drag still works.
     }
@@ -11127,9 +11244,9 @@ function SyncDrawer({
     return clampBranchRatio((clientY - box.top) / box.height, box.height);
   };
 
-  // While open, publish the drawer's actual measured pixel width
-  // (content-sized lines + padding/border, capped at 90vw — the
-  // same value the drawer element renders at) so App can shrink
+  // While open, publish the drawer's actual pixel width (88vw on
+  // phone, content-sized on desktop — the same value the drawer
+  // element renders at) so App can shrink
   // the app UI by the equivalent factor, scale = remaining width /
   // viewport width (Dayne, 2026-12-25): proportional shrink with
   // internal spacing intact, not squashed reflow. Closed, drawer
@@ -11137,21 +11254,14 @@ function SyncDrawer({
   // how small the scale gets — at phone width the remainder is
   // narrow and the scale is correspondingly small, as specified.
   useEffect(() => {
-    const publish = () => {
-      const viewportPx = window.innerWidth;
-      const drawerPx = open
-        ? Math.min((linesWidth ?? 306) + 14, viewportPx * 0.9)
-        : 0;
-      onLayoutChange({
-        drawerPx,
-        viewportPx,
-        scale: viewportPx > 0 ? (viewportPx - drawerPx) / viewportPx : 1,
-      });
-    };
-    publish();
-    window.addEventListener("resize", publish);
-    return () => window.removeEventListener("resize", publish);
-  }, [open, linesWidth, onLayoutChange]);
+    const effectiveDrawerPx = open ? drawerPx : 0;
+    onLayoutChange({
+      drawerPx: effectiveDrawerPx,
+      viewportPx,
+      scale:
+        viewportPx > 0 ? (viewportPx - effectiveDrawerPx) / viewportPx : 1,
+    });
+  }, [open, drawerPx, viewportPx, onLayoutChange]);
   const [moduleTab, setModuleTab] = useState<SyncModuleTab>("branches");
   // Which module's faint-ⓘ info panel is open (one at a time).
   const [openInfo, setOpenInfo] = useState<string | null>(null);
@@ -11259,7 +11369,7 @@ function SyncDrawer({
         <div className="fixed inset-0 z-[70]" role="dialog" aria-modal="true" aria-label="Sync via GitHub into 💞🐦🚧">
           <button
             type="button"
-            aria-label="Close sync drawer"
+            aria-label="Dismiss sync drawer"
             onClick={() => setOpen(false)}
             className="absolute inset-y-0 right-0 cursor-default bg-black/60"
             style={{ left: drawerWidth }}
@@ -11273,19 +11383,23 @@ function SyncDrawer({
             }}
           >
             {/* No drawer title, no border/pill: the three centred
-                version/status lines are the top section, the
-                branch/commits module immediately underneath. */}
-            <div className="px-1.5 pb-1 pt-safe">
-              <div className="pt-2">
-                {data ? (
-                  <SyncVersionLines
-                    data={data}
-                    onMeasure={(width) =>
-                      setLinesWidth((prev) => (prev === width ? prev : width))
-                    }
-                  />
-                ) : state.isError ? (
-                  <div className="flex items-start justify-between gap-3">
+                version/status lines are the top section, inset so
+                pub/dev don't hug the left edge and ℹ️ clears the
+                right border, with the close × pinned top-right —
+                never stranded above the Sync button where a sloppy
+                tap could trigger a sync (Dayne, 2026-12-26). The
+                branch/commits module sits immediately underneath. */}
+            <div className="px-2 pb-1.5 pt-safe">
+              <div className="flex items-start gap-1 pt-2">
+                <div className="min-w-0 flex-1">
+                  {data ? (
+                    <SyncVersionLines
+                      data={data}
+                      onMeasure={(width) =>
+                        setLinesWidth((prev) => (prev === width ? prev : width))
+                      }
+                    />
+                  ) : state.isError ? (
                     <div>
                       <p className="text-sm font-semibold text-[var(--accent-red)]">
                         Couldn't load the sync state.
@@ -11298,31 +11412,22 @@ function SyncDrawer({
                         Try again
                       </button>
                     </div>
-                    <button
-                      type="button"
-                      aria-label="Close sync drawer"
-                      onClick={() => setOpen(false)}
-                      className="shrink-0 rounded-full border border-[var(--border)] p-2 text-[var(--dim)]"
-                    >
-                      <X size={17} aria-hidden="true" />
-                    </button>
-                  </div>
-                ) : (
-                  <div className="flex items-center justify-between gap-3">
+                  ) : (
                     <p className="flex items-center gap-2 text-sm text-[var(--dim)]">
                       <LoaderCircle size={16} className="animate-spin" aria-hidden="true" />
                       Loading sync state…
                     </p>
-                    <button
-                      type="button"
-                      aria-label="Close sync drawer"
-                      onClick={() => setOpen(false)}
-                      className="shrink-0 rounded-full border border-[var(--border)] p-2 text-[var(--dim)]"
-                    >
-                      <X size={17} aria-hidden="true" />
-                    </button>
-                  </div>
-                )}
+                  )}
+                </div>
+                <button
+                  type="button"
+                  aria-label="Close sync drawer"
+                  title="Close sync drawer"
+                  onClick={() => setOpen(false)}
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface)] text-[var(--dim)]"
+                >
+                  <X size={17} aria-hidden="true" />
+                </button>
               </div>
             </div>
 
@@ -11360,7 +11465,7 @@ function SyncDrawer({
                     {/* Accordion segment 1 header (Dayne, 2026-12-26):
                         tap to collapse/expand branches & commits,
                         independently of segment 2. The drawer close
-                        × lives at its right end. */}
+                        × is pinned top-right in the header above. */}
                     <div className="flex shrink-0 items-stretch border-y border-[var(--border)] bg-[var(--surface-2)]">
                       <button
                         type="button"
@@ -11383,14 +11488,6 @@ function SyncDrawer({
                         ) : (
                           <ChevronDown size={15} aria-hidden="true" className="shrink-0" />
                         )}
-                      </button>
-                      <button
-                        type="button"
-                        aria-label="Close sync drawer"
-                        onClick={() => setOpen(false)}
-                        className="flex w-9 shrink-0 items-center justify-center text-[var(--dim)]"
-                      >
-                        <X size={15} aria-hidden="true" />
                       </button>
                     </div>
                     {branchesOpen && (
@@ -11430,40 +11527,43 @@ function SyncDrawer({
                     <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2 pt-2">
                     {moduleTab === "branches" && (
                       <div>
-                        {/* Dashed sync connector: how the lanes relate,
-                            stated honestly from the real behind count. */}
-                        <p
-                          className="mb-3 whitespace-nowrap rounded-xl border border-dashed border-[#ff8a00]/60 px-1.5 py-2 text-center text-[11px] leading-relaxed text-[var(--dim)]"
-                          title={
-                            data.behindBy === null
-                              ? "Behind unknown — last pulled isn't in the fetched window, or the lanes diverged"
-                              : undefined
-                          }
-                        >
-                          💞 pub{" "}
-                          <code className="font-bold text-[var(--text)]">
-                            {data.lastPulledSha.slice(0, 7)}
-                          </code>{" "}
-                          ┄▶ 🐦 dev ·{" "}
-                          {data.behindBy === 0 ? (
-                            <strong className="text-[#2fbf71]">
-                              ✅ up to date
-                            </strong>
-                          ) : data.behindBy !== null ? (
-                            <strong className="text-[#ffb066]">
-                              ⚠️ {data.behindBy} behind
-                            </strong>
-                          ) : (
-                            <strong className="text-[#ffb066]">
-                              ⚠️ behind unknown
-                            </strong>
-                          )}
-                        </p>
-                        <div className="relative grid grid-cols-2 items-start gap-3">
+                        {/* No connector banner when up to date — the
+                            header lines already state it, and repeating
+                            it wasted height (Dayne, 2026-12-26). The
+                            warning shows only when behind or unknown. */}
+                        {data.behindBy !== 0 && (
+                          <p
+                            className="mb-3 whitespace-nowrap rounded-xl border border-dashed border-[#ff8a00]/60 px-1.5 py-2 text-center text-[11px] leading-relaxed text-[var(--dim)]"
+                            title={
+                              data.behindBy === null
+                                ? "Behind unknown — last pulled isn't in the fetched window, or the lanes diverged"
+                                : undefined
+                            }
+                          >
+                            💞 pub{" "}
+                            <code className="font-bold text-[var(--text)]">
+                              {data.lastPulledSha.slice(0, 7)}
+                            </code>{" "}
+                            ┄▶ 🐦 dev ·{" "}
+                            {data.behindBy !== null ? (
+                              <strong className="text-[#ffb066]">
+                                ⚠️ {data.behindBy} behind
+                              </strong>
+                            ) : (
+                              <strong className="text-[#ffb066]">
+                                ⚠️ behind unknown
+                              </strong>
+                            )}
+                          </p>
+                        )}
+                        {/* Lanes stack pub above dev on phone so commit
+                            messages get the full drawer width; side by
+                            side only where there's room (≥641px). */}
+                        <div className="relative grid grid-cols-1 items-start gap-4 min-[641px]:grid-cols-2 min-[641px]:gap-3">
                           {/* Dashed divider between the two lanes. */}
                           <span
                             aria-hidden="true"
-                            className="absolute inset-y-0 left-1/2 -translate-x-1/2 border-l border-dashed border-[var(--border)]"
+                            className="absolute inset-y-0 left-1/2 hidden -translate-x-1/2 border-l border-dashed border-[var(--border)] min-[641px]:block"
                           />
                           <SyncBranchLane
                             title="💞 pub"
@@ -11513,9 +11613,7 @@ function SyncDrawer({
                       to resize the branch/commits module above vs
                       the combined sync module below; arrow keys
                       work too. The chosen split persists per
-                      device. The × at the right end closes the
-                      drawer (the old title row that held it is
-                      gone). */}
+                      device. */}
                   {branchesOpen && syncOpen && (
                   <div
                     role="separator"
@@ -11591,10 +11689,12 @@ function SyncDrawer({
                       height; the log scrolls inside the module.
                       The button is the same height as the tab
                       buttons above (h-8), full drawer width, 0
-                      left/right padding edge to edge; the module's
-                      faint ⓘ overlays its right corner so the
-                      button stays full width. No source-zip option
-                      anywhere in the UI — git supersedes it. */}
+                      left/right padding edge to edge, toned to the
+                      host app's dark plum palette with the 💞 → 🐦
+                      shorthand and no ⓘ inside it — the module info
+                      icon lives in the segment header (Dayne,
+                      2026-12-26). No source-zip option anywhere in
+                      the UI — git supersedes it. */}
                   <section
                     aria-label="Sync"
                     data-sync-module="next"
@@ -11635,17 +11735,31 @@ function SyncDrawer({
                           <ChevronDown size={15} aria-hidden="true" className="shrink-0" />
                         )}
                       </button>
+                      <span className="flex shrink-0 items-center pr-1">
+                        <SyncInfoButton
+                          label="sync and sync log"
+                          open={openInfo === "sync"}
+                          onToggle={() => {
+                            if (openInfo !== "sync" && !syncOpen) {
+                              toggleSyncSegment();
+                            }
+                            toggleInfo("sync");
+                          }}
+                        />
+                      </span>
                     </div>
                     {syncOpen && (
                       <>
-                    <div id="sync-segment-sync" className="relative shrink-0">
+                    <div id="sync-segment-sync" className="shrink-0">
                       <button
                         type="button"
                         disabled={!data.canSync || syncing || pull.isPending}
                         onClick={() => pull.mutate()}
-                        className="flex h-8 min-h-0 w-full items-center justify-center gap-2 whitespace-nowrap px-0 py-0 text-sm font-bold leading-none text-white disabled:cursor-not-allowed disabled:opacity-50"
+                        className="flex h-8 min-h-0 w-full items-center justify-center gap-2 whitespace-nowrap border-b border-[var(--border)] px-0 py-0 text-sm font-bold leading-none text-[var(--text)] disabled:cursor-not-allowed disabled:opacity-50"
                         style={{
-                          background: "linear-gradient(90deg, #ff8a00, var(--accent-red))",
+                          background:
+                            "linear-gradient(90deg, var(--surface-2), #3d0a1f 55%, var(--surface-2))",
+                          boxShadow: "inset 0 -1px 0 rgba(255,46,136,0.35)",
                         }}
                       >
                         {pull.isPending || syncing ? (
@@ -11659,15 +11773,8 @@ function SyncDrawer({
                             : "Syncing…"
                           : unresolved
                             ? "Re-dispatch sync (unresolved)"
-                            : "Sync latest 💞 → 💞🐦🚧"}
+                            : "Sync latest 💞 → 🐦"}
                       </button>
-                      <span className="absolute right-1 top-1/2 -translate-y-1/2">
-                        <SyncInfoButton
-                          label="sync and sync log"
-                          open={openInfo === "sync"}
-                          onToggle={() => toggleInfo("sync")}
-                        />
-                      </span>
                     </div>
                     <div className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-4 pt-1">
                       {openInfo === "sync" && (
@@ -11718,10 +11825,11 @@ function SyncDrawer({
                             grey queued). Tap a card for the full entry,
                             stage by stage. 🔔 notified · 🔍 diff · 📝
                             comparison · 🐦 git overlay · 💾 data kept — ✅
-                            yes · ❌ no · ○ not yet · ? not recorded. No
-                            stage reads done without evidence; entries from
-                            before stage tracking show ? for what wasn't
-                            recorded.
+                            yes · ❌ no · ○ not yet. No stage reads done
+                            without evidence; entries from before stage
+                            tracking are marked legacy with a full muted
+                            bar and — not recorded, never a partial stage
+                            count.
                           </p>
                         </SyncInfoPanel>
                       )}
@@ -11760,7 +11868,9 @@ function SyncDrawer({
                           Sync log
                         </h3>
                       </div>
-                      <div className="mt-2 flex flex-wrap gap-1.5" role="group" aria-label="Filter sync log">
+                      {/* All four filters in one equal-width row —
+                          no orphan wrap; zero counts dimmed, present. */}
+                      <div className="mt-2 grid grid-cols-4 gap-1.5" role="group" aria-label="Filter sync log">
                         {(
                           [
                             { key: "all", label: "all" },
@@ -11774,7 +11884,7 @@ function SyncDrawer({
                             type="button"
                             aria-pressed={logFilter === filter.key}
                             onClick={() => setLogFilter(filter.key)}
-                            className="rounded-full border px-2.5 py-1 text-xs font-bold capitalize"
+                            className="min-w-0 whitespace-nowrap rounded-full border px-1 py-1 text-[11px] font-bold capitalize"
                             style={{
                               borderColor:
                                 logFilter === filter.key ? "#ff8a00" : "var(--border)",
@@ -11784,6 +11894,11 @@ function SyncDrawer({
                                 logFilter === filter.key
                                   ? "var(--surface-2)"
                                   : "transparent",
+                              opacity:
+                                logCounts[filter.key] === 0 &&
+                                logFilter !== filter.key
+                                  ? 0.45
+                                  : 1,
                             }}
                           >
                             {filter.label} · {logCounts[filter.key]}
