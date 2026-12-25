@@ -10340,12 +10340,8 @@ function syncDate(iso: string | null): string {
   });
 }
 
-/* DDMMMHH:MM in Brisbane, for the pub/dev version lines:
-   uppercase month, no separator/year/@ — e.g. 25DEC17:31. */
-const SYNC_MONTHS = [
-  "JAN", "FEB", "MAR", "APR", "MAY", "JUN",
-  "JUL", "AUG", "SEP", "OCT", "NOV", "DEC",
-];
+/* dd/MM-hh:mm in Brisbane, for the pub/dev version lines —
+   e.g. 25/12-17:31 (Dayne, 2026-12-25). */
 function syncStamp(iso: string | null): string {
   if (!iso) return "pending";
   const parts = new Intl.DateTimeFormat("en-AU", {
@@ -10358,8 +10354,7 @@ function syncStamp(iso: string | null): string {
   }).formatToParts(new Date(iso));
   const get = (type: string) =>
     parts.find((part) => part.type === type)?.value ?? "??";
-  const month = SYNC_MONTHS[Number(get("month")) - 1] ?? "???";
-  return `${get("day")}${month}${get("hour")}:${get("minute")}`;
+  return `${get("day")}/${get("month")}-${get("hour")}:${get("minute")}`;
 }
 
 /* Elapsed time since an instant, Dayne's compact style: 44m,
@@ -10375,16 +10370,20 @@ function syncAge(iso: string | null, now: number): string {
 }
 
 /* Dayne's pub/dev version lines, live (format 2026-12-25):
-   [pub 💞 vA:0.1.0-1] [ℹ️ commits] [36a0c57] 25DEC17:31
-   [dev 🐦 vD:0.1.0-1] [ℹ️ changelog] [bd63cec] 25DEC18:35
+   [pub 💞 vA:0.1.0-1] [36a0c57] 25/12-17:31 [ℹ️ commits]
+   [dev 🐦 vD:0.1.0-1] [bd63cec] 25/12-18:35 [ℹ️ changelog]
    44m ✅ Up to date! 🆚 + sync drawer
-   Real HEAD short SHA, commit link and Brisbane commit date
-   (DDMMMHH:MM) per repo, read from GitHub server-side; no HEAD
-   yet reads "pending", never a fake hash. Age counts from the
-   pub HEAD commit; "Up to date!" only when behindBy is exactly
-   0, otherwise the honest behind count. Versions are
-   fork-assigned (see CHANGELOG.md): one base, pub vA:X.Y.Z-N,
-   dev vD:X.Y.Z-N. */
+   Order is identity → version → commit → when → info action:
+   stable identity/version left for scanning and comparing rows,
+   hash and date paired (the date describes that commit), and
+   ℹ️ last as a consistent tap target that doesn't interrupt
+   the data. Real HEAD short SHA, commit link and Brisbane
+   commit date (dd/MM-hh:mm) per repo, read from GitHub
+   server-side; no HEAD yet reads "pending", never a fake hash.
+   Age counts from the pub HEAD commit; "Up to date!" only when
+   behindBy is exactly 0, otherwise the honest behind count.
+   Versions are fork-assigned (see CHANGELOG.md): one base,
+   pub vA:X.Y.Z-N, dev vD:X.Y.Z-N. */
 function SyncVersionLines({ data }: { data: SyncState }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -10400,18 +10399,9 @@ function SyncVersionLines({ data }: { data: SyncState }) {
     infoUrl: string,
     infoLabel: string,
   ) => (
-    <p className="font-mono text-[13px] leading-relaxed">
+    <p className="whitespace-nowrap font-mono text-[12px] leading-relaxed tracking-[-0.02em]">
       <a href={repo.url} target="_blank" rel="noreferrer" className={linkClass}>
         {label} {version}
-      </a>{" "}
-      <a
-        href={infoUrl}
-        target="_blank"
-        rel="noreferrer"
-        className={linkClass}
-        aria-label={infoLabel}
-      >
-        ℹ️
       </a>{" "}
       {repo.headSha ? (
         <a
@@ -10425,7 +10415,16 @@ function SyncVersionLines({ data }: { data: SyncState }) {
       ) : (
         "pending"
       )}{" "}
-      {syncStamp(repo.headAt)}
+      {syncStamp(repo.headAt)}{" "}
+      <a
+        href={infoUrl}
+        target="_blank"
+        rel="noreferrer"
+        className={linkClass}
+        aria-label={infoLabel}
+      >
+        ℹ️
+      </a>
     </p>
   );
   const status =
@@ -10453,7 +10452,7 @@ function SyncVersionLines({ data }: { data: SyncState }) {
         `${data.forkRepo.url}/blob/main/CHANGELOG.md`,
         `${data.forkRepo.fullName} changelog on GitHub`,
       )}
-      <p className="font-mono text-[13px] leading-relaxed">
+      <p className="whitespace-nowrap font-mono text-[12px] leading-relaxed tracking-[-0.02em]">
         {syncAge(data.repo.headAt, now)} {status} 🆚 + sync drawer
       </p>
     </div>
@@ -10608,7 +10607,8 @@ function SyncDrawer() {
             className="absolute inset-0 cursor-default bg-black/60"
           />
           <div className="panel-in absolute inset-y-0 left-0 flex w-[min(94vw,430px)] flex-col border-r-2 bg-[var(--bg)] shadow-[24px_0_60px_rgba(0,0,0,0.65)]" style={{ borderColor: "#ff8a00" }}>
-            <div className="flex items-start justify-between gap-3 border-b border-[var(--border)] px-4 pb-3 pt-safe">
+            <div className="border-b border-[var(--border)] px-4 pb-3 pt-safe">
+              <div className="flex items-start justify-between gap-3">
               <div className="pt-3">
                 <h2 className="font-hand text-3xl font-bold leading-none">
                   Sync via GitHub
@@ -10624,7 +10624,6 @@ function SyncDrawer() {
                   pull and reports back here; everything already here
                   stays put.
                 </p>
-                {data && <SyncVersionLines data={data} />}
               </div>
               <button
                 type="button"
@@ -10634,6 +10633,10 @@ function SyncDrawer() {
               >
                 <X size={17} aria-hidden="true" />
               </button>
+              </div>
+              {/* Full drawer width so each version line fits one
+                  row at phone width without truncating. */}
+              {data && <SyncVersionLines data={data} />}
             </div>
 
             <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">

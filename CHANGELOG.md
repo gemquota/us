@@ -1,16 +1,20 @@
 # 💞🐦🚧 changelog
 
-[pub 💞 vA:0.1.0-1](https://github.com/rissaann139/us) [ℹ️](https://github.com/rissaann139/us/commits/main) [36a0c57](https://github.com/rissaann139/us/commit/36a0c5756460c481bffe54dbf228ae2792ff644c) 25DEC17:31
-[dev 🐦 vD:0.1.0-1](https://github.com/gemquota/us) [ℹ️](https://github.com/gemquota/us/blob/main/CHANGELOG.md) [bd63cec](https://github.com/gemquota/us/commit/bd63cec3ddc408518a8a9c4f8fb1eb2c481f016f) 25DEC18:35
+[pub 💞 vA:0.1.0-1](https://github.com/rissaann139/us) [36a0c57](https://github.com/rissaann139/us/commit/36a0c5756460c481bffe54dbf228ae2792ff644c) 25/12-17:31 [ℹ️](https://github.com/rissaann139/us/commits/main)
+[dev 🐦 vD:0.1.0-1](https://github.com/gemquota/us) [aa8ada3](https://github.com/gemquota/us/commit/aa8ada3ff9dc8cc47744fa11253ad1105fb0033a) 25/12-18:38 [ℹ️](https://github.com/gemquota/us/blob/main/CHANGELOG.md)
 
 Version scheme: no version scheme existed upstream, so these versions are
 assigned here in the fork — they are not upstream-declared versions. One
 base version, channel prefix per line: pub is `vA:X.Y.Z-N` (A = pub
 channel) and dev is `vD:X.Y.Z-N` (D = dev channel), so pub `vA:0.1.0-1`
-pairs with dev `vD:0.1.0-1`. Dates on the two lines are `DDMMMHH:MM`
-uppercase month, Australia/Brisbane, no separator/year/@ (e.g.
-`25DEC17:31`). The SYNC drawer in the Space shows the same two lines
-live, with each repo's real HEAD commit and date read from GitHub, plus
+pairs with dev `vD:0.1.0-1`. Dates on the two lines are
+`dd/MM-hh:mm`, Australia/Brisbane (e.g. `25/12-17:31`). Line order is
+identity → version → commit → when → info action: stable
+identity/version left for scanning and comparing rows, hash and date
+paired (the date describes that commit), and ℹ️ last as a consistent
+tap target that doesn't interrupt the data. The SYNC drawer in the
+Space shows the same two lines live, with each repo's real HEAD
+commit and date read from GitHub, plus
 a third line with the age of the pub HEAD commit,
 whether this fork is up to date with it, and the fork delta
 (`🆚 + sync drawer`). The drawer stays current even when this file's
@@ -18,6 +22,9 @@ snapshot of the lines ages by a commit.
 
 ## vD:0.1.0-1 — 25-12-2026 · dev 🐦
 
+- Version-line dates changed to `dd/MM-hh:mm` Brisbane (e.g.
+  `25/12-17:31`) and line order set to identity → version → commit →
+  when → ℹ️, in the SYNC drawer and this header (Dayne, 25-12-2026).
 - Versions renamed `vA:0.1.0-1` (pub) / `vD:0.1.0-1` (dev): one base
   `0.1.0-1`, channel prefix per line, both derived from a single base
   constant in code so they can't drift (Dayne, 25-12-2026). Version

@@ -128,3 +128,22 @@
   commit "Rename versions vA:0.1.0-1 / vD:0.1.0-1, date format
   25DEC17:31", fresh HEAD check before, fresh list_commits +
   CHANGELOG read after. No GitHub Release/tag objects.
+
+## Date format dd/MM-hh:mm + line order (2026-12-25 18:50)
+- Dayne superseded `25DEC17:31` with `25/12-17:31`
+  (`dd/MM-hh:mm`, Brisbane) and asked which field order is best.
+  Chosen order, applied in drawer + CHANGELOG header:
+  identity → version → commit → when → ℹ️, e.g.
+  `[pub 💞 vA:0.1.0-1] [36a0c57] 25/12-17:31 [ℹ️]`.
+  Rationale: stable identity/version left for scanning/comparing
+  rows; hash+date paired (date describes that commit); ℹ️ last as
+  a consistent tap target that doesn't interrupt the data.
+- Version box moved to full drawer width, 12px mono nowrap, so
+  each line fits one row at 390px without truncating hash/date.
+- Versions unchanged (`vA:0.1.0-1` / `vD:0.1.0-1`); line 3
+  (dynamic age, honest status, `🆚 + sync drawer`) unchanged.
+- Updated 44-file source-only snapshot pushed to `gemquota/us`
+  main, commit "Date format dd/MM-hh:mm, version line order
+  identity-version-hash-date-info", fresh HEAD check before
+  (aa8ada3 expected), fresh list_commits + CHANGELOG read after.
+  No GitHub Release/tag objects.
