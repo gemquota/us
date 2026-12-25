@@ -751,7 +751,7 @@ function LoveMeter({
         aria-valuemin={0}
         aria-valuemax={Math.max(100, meter.score)}
         aria-valuenow={meter.score}
-        className="relative h-10 overflow-hidden border-y border-[var(--border)] bg-black/70"
+        className="relative h-8 overflow-hidden border-y border-[var(--border)] bg-black/70"
       >
         <div
           aria-hidden="true"
@@ -779,10 +779,10 @@ function LoveMeter({
           type="button"
           aria-label="Open the score chart — how love metre points are won and lost"
           onClick={onOpenScoreChart}
-          className="absolute right-0.5 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full text-white"
+          className="absolute right-0.5 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full text-white"
           style={{ textShadow: "0 1px 3px rgba(0,0,0,0.95)", filter: "drop-shadow(0 1px 2px rgba(0,0,0,0.9))" }}
         >
-          <Gauge size={16} aria-hidden="true" />
+          <Gauge size={15} aria-hidden="true" />
         </button>
       </div>
     </section>
@@ -810,7 +810,7 @@ function LoveMeterDetail({
           : `${NAME[meter.lastPerson]}'s last project held it steady — ${meter.lastReason}.`;
   if (!lastMove && meter.waitingPenalty <= 0) return null;
   return (
-    <div className="mt-2 text-center">
+    <div className="mt-1.5 text-center">
       {lastMove && <p className="text-xs leading-relaxed text-[var(--dim)]">{lastMove}</p>}
       {meter.waitingPenalty > 0 && (
         <p className="mt-0.5 text-xs font-semibold text-[#ff7aa8]">
@@ -842,7 +842,7 @@ function PersonCards({
   onOpenPieces: (person: Person) => void;
 }) {
   return (
-    <div className="relative mt-5 grid grid-cols-2 gap-3" role="group" aria-label="Riss and Dayne">
+    <div className="relative mt-3 grid grid-cols-2 gap-2" role="group" aria-label="Riss and Dayne">
       {(["riss", "dayne"] as const).map((person) => {
         const mine = pieces.filter((piece) => piece.person === person);
         const latest = mine[0];
@@ -853,7 +853,7 @@ function PersonCards({
             type="button"
             aria-label={`Open ${NAME[person]}'s pieces — ${mine.length} ${mine.length === 1 ? "piece" : "pieces"}${isTurn ? `, ${person === me ? "your" : "their"} turn` : ""}`}
             onClick={() => onOpenPieces(person)}
-            className="min-w-0 rounded-t-2xl rounded-b-none border-2 bg-[var(--surface)] px-3 pb-3 pt-4 text-center"
+            className="min-w-0 rounded-t-2xl rounded-b-none border-2 bg-[var(--surface)] px-2.5 pb-2.5 pt-3 text-center"
             style={{
               borderColor: isTurn ? PERSON_COLOR[person] : "var(--border)",
               boxShadow: isTurn ? `0 0 22px ${PERSON_COLOR[person]}55` : undefined,
@@ -863,13 +863,13 @@ function PersonCards({
             }}
           >
             <span
-              className="font-hand block text-3xl font-bold leading-none"
+              className="font-hand block text-[27px] font-bold leading-none"
               style={{ color: PERSON_COLOR[person] }}
             >
               {NAME[person]}
             </span>
             <span
-              className="mt-1.5 inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-bold leading-tight"
+              className="mt-1 inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-bold leading-tight"
               style={
                 isTurn
                   ? { borderColor: PERSON_COLOR[person], color: "#fff", background: PERSON_COLOR[person] }
@@ -879,7 +879,7 @@ function PersonCards({
               <span aria-hidden="true">{isTurn ? "●" : "○"}</span>
               {isTurn ? (person === me ? "Your turn" : "Their turn") : "Waiting"}
             </span>
-            <span className="mt-1.5 block text-xs font-semibold text-[var(--dim)]">
+            <span className="mt-1 block text-xs font-semibold text-[var(--dim)]">
               {mine.length} {mine.length === 1 ? "piece" : "pieces"}
             </span>
             <span className="mt-0.5 block truncate text-xs leading-snug text-[var(--dim)]">
@@ -13751,8 +13751,8 @@ export function App() {
   // The five top tabs at the very top of the page, no header
   // above them (Dayne, 2026-12-26): Dev · Create · ♥ Home · Us ·
   // More. Home is one BIG heart button in the reserved centre
-  // cell, overlapping the menu bar and the cards below, slightly
-  // darker inside a circular border; Create (left) and Us wear
+  // cell, overlapping the menu bar and the cards below — the
+  // heart outline is its border, "Home" inside it; Create/Us wear
   // the standard header accent colour; Dev and More on the
   // outside are slightly less accented. Badges: open notices on
   // Us, inbox unread on More (no total-pieces count).
@@ -14046,7 +14046,7 @@ export function App() {
         {/* Love metre at the very top, ABOVE the menu, on Home
             (Dayne, 2026-12-26), then the main menu directly under
             it, no header: Dev · Create · ♥ Home · Us · More, home
-            centre in a darker circle, Create/Us accent, Dev/More
+            centre as a heart outline, Create/Us accent, Dev/More
             quieter outside. Create / Us / Dev / More open a sheet
             under the menu; Home goes straight home. A slim row
             under the menu keeps the current section and whose
@@ -14054,7 +14054,7 @@ export function App() {
             Home-only and lives in this sticky container so it
             stays the top bar; other sections keep their space.
             Sticky, always one tap away. */}
-        <div className="sticky top-0 z-30 -mx-4 border-b border-[var(--border)]/70 bg-[var(--bg)]/92 px-4 pb-2 pt-safe backdrop-blur-md">
+        <div className="sticky top-0 z-30 -mx-4 border-b border-[var(--border)]/70 bg-[var(--bg)]/92 px-4 pb-1.5 pt-safe backdrop-blur-md">
           {activeTab === "home" && data && (
             <LoveMeter
               meter={data.loveMeter}
@@ -14065,7 +14065,7 @@ export function App() {
             <nav
               aria-label="Space sections"
               role="tablist"
-              className={`${activeTab === "home" && data ? "mt-1" : "mt-2"} grid grid-cols-5 items-end gap-1.5`}
+              className={`${activeTab === "home" && data ? "mt-0.5" : "mt-1"} grid grid-cols-5 items-end gap-1`}
               onKeyDown={(e) => {
                 if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
                 const buttons = Array.from(
@@ -14089,16 +14089,19 @@ export function App() {
                      cell, overlapping the menu bar and the
                      Riss/Dayne cards below — the heart between the
                      cards IS this button, not a second decorative
-                     heart. It sits higher in the cell now the love
-                     metre is above the menu, so it overlaps menu +
-                     cards only and never covers the metre text.
-                     Darker fill, circular accent border, turn dot
-                     preserved. It shrinks back into the menu row
-                     when a sheet opens or the page scrolls, so it
-                     never blocks sheet/card taps. */
+                     heart. No circle around it (Dayne, 04:06): the
+                     heart shape itself is the border — accent
+                     outline, darker fill — with "Home" centred
+                     inside the upper lobes. It overlaps menu +
+                     cards only and never covers the metre text;
+                     the turn dot sits on the heart's upper-right
+                     edge. It shrinks back into the menu row when a
+                     sheet opens or the page scrolls (Home text
+                     scales down with it, still inside the heart),
+                     so it never blocks sheet/card taps. */
                   const small = openSheet !== null || heartScrolled;
                   return (
-                    <span key={tab.id} className="relative block h-[73px] min-w-0">
+                    <span key={tab.id} className="relative block h-[62px] min-w-0">
                       <button
                         type="button"
                         role="tab"
@@ -14106,28 +14109,27 @@ export function App() {
                         aria-selected={active}
                         aria-label="Home"
                         onClick={() => onParentTab(tab.id)}
-                        className={`absolute left-1/2 z-40 flex -translate-x-1/2 flex-col items-center justify-center gap-0 rounded-full border-2 leading-none transition-all duration-300 ${
-                          small ? "top-0 h-14 w-14" : "top-[30px] h-[92px] w-[92px]"
+                        className={`absolute left-1/2 z-40 block -translate-x-1/2 leading-none transition-all duration-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] ${
+                          small ? "top-0.5 h-14 w-14" : "top-[22px] h-[84px] w-[84px]"
                         }`}
-                        style={{
-                          borderColor: "var(--accent)",
-                          background: active ? "#2a0512" : "rgba(0,0,0,0.82)",
-                          boxShadow: active
-                            ? "0 0 0 1px rgba(255,46,136,0.55), 0 10px 28px rgba(0,0,0,0.65), 0 0 24px rgba(255,46,136,0.35)"
-                            : "inset 0 0 0 1px rgba(255,46,136,0.25), 0 10px 28px rgba(0,0,0,0.65)",
-                          color: "var(--accent)",
-                        }}
+                        style={{ color: "var(--accent)" }}
                       >
                         <Heart
-                          size={small ? 22 : 38}
-                          fill="currentColor"
+                          size={small ? 56 : 84}
+                          strokeWidth={small ? 1.9 : 1.6}
+                          fill={active ? "#2a0512" : "rgba(0,0,0,0.85)"}
                           aria-hidden="true"
-                          className="transition-all duration-300"
+                          className="block transition-all duration-300"
+                          style={{
+                            filter: active
+                              ? "drop-shadow(0 8px 18px rgba(0,0,0,0.65)) drop-shadow(0 0 14px rgba(255,46,136,0.45))"
+                              : "drop-shadow(0 8px 18px rgba(0,0,0,0.65))",
+                          }}
                         />
                         <span
                           aria-hidden="true"
-                          className={`font-bold text-[var(--text)] transition-all duration-300 ${
-                            small ? "text-[9px]" : "text-[11px]"
+                          className={`absolute left-1/2 top-[41%] -translate-x-1/2 -translate-y-1/2 font-bold text-[var(--text)] transition-all duration-300 ${
+                            small ? "text-[8px]" : "text-xs"
                           }`}
                         >
                           Home
@@ -14136,7 +14138,7 @@ export function App() {
                           <span
                             aria-hidden="true"
                             title={`${NAME[data.turn]}'s turn`}
-                            className="absolute right-1 top-1 h-3.5 w-3.5 rounded-full border-2 border-[var(--bg)]"
+                            className="absolute right-[11%] top-[7%] h-3 w-3 rounded-full border-2 border-[var(--bg)]"
                             style={{ backgroundColor: PERSON_COLOR[data.turn] }}
                           />
                         )}
@@ -14158,7 +14160,7 @@ export function App() {
                     aria-expanded={sheetOpen}
                     aria-controls={`nav-sheet-${tab.id}`}
                     onClick={() => onParentTab(tab.id)}
-                    className="relative flex min-w-0 flex-col items-center justify-end gap-0.5 px-1 py-1 text-center text-xs font-bold leading-tight"
+                    className="relative flex min-w-0 flex-col items-center justify-end gap-0.5 px-1 py-0.5 text-center text-xs font-bold leading-tight"
                     style={{
                       color:
                         active || sheetOpen
@@ -14171,7 +14173,7 @@ export function App() {
                   >
                     <span
                       aria-hidden="true"
-                      className="flex h-9 w-full items-center justify-center rounded-xl"
+                      className="flex h-8 w-full items-center justify-center rounded-xl"
                       style={{
                         background:
                           active || sheetOpen
@@ -14475,16 +14477,16 @@ export function App() {
                     : `Start turn, ${NAME[data.me]}`
                   : `Start turn — waiting for ${NAME[data.turn]}`
               }
-              className="flex w-full items-center justify-center gap-2 rounded-b-2xl rounded-t-none border-2 border-t-0 px-6 py-3 text-lg font-bold text-white shadow-[0_8px_30px_rgba(255,46,136,0.45)] disabled:cursor-not-allowed disabled:opacity-45 disabled:shadow-none"
+              className="flex w-full items-center justify-center gap-2 rounded-b-2xl rounded-t-none border-2 border-t-0 px-6 py-2.5 text-base font-bold text-white shadow-[0_8px_30px_rgba(255,46,136,0.45)] disabled:cursor-not-allowed disabled:opacity-45 disabled:shadow-none"
               style={{
                 backgroundColor: turnStarted ? "var(--accent-red)" : "var(--accent)",
                 borderColor: turnStarted ? "var(--accent-red)" : "var(--accent)",
               }}
             >
-              {turnStarted ? <Check size={22} /> : <Play size={22} fill="currentColor" />}
+              {turnStarted ? <Check size={20} /> : <Play size={20} fill="currentColor" />}
               {turnStarted ? "Turn started — back to my piece" : "Start turn"}
             </button>
-            <p className="mx-auto mt-2 max-w-md text-center text-xs text-[var(--dim)]">
+            <p className="mx-auto mt-1.5 max-w-md text-center text-xs text-[var(--dim)]">
               {myTurn
                 ? turnStarted
                   ? "You're in — make your piece below, then post it to pass the turn on. 💗"
@@ -14494,7 +14496,7 @@ export function App() {
             <LoveMeterDetail meter={data.loveMeter} turnName={NAME[data.turn]} />
           </>
         )}
-        <header className="pt-3 text-center">
+        <header className="pt-2 text-center">
           {board.isPending && <p className="mt-6 text-[var(--dim)]">Opening your space…</p>}
           {board.error && (
             <div className="mt-6 rounded-2xl border border-[var(--accent-red)] bg-[var(--surface)] p-4">

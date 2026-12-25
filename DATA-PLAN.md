@@ -586,3 +586,27 @@
   expected), fresh list_commits after; approval pending reported
   pending, never landed. Ledger act_1efbd14c232eac5f, key
   love-meter-top-start-turn-cards-push-2026-12-26.
+
+## Condense top dash, heart-outline Home (2026-12-26 04:06 AEST)
+- Dayne: top menu slightly thinner; remove the circle around
+  the heart, heart itself the border with "Home" inside it;
+  cards a little less tall, less spacing; condense the whole
+  top main dash. Implemented: metre bar 40px → 32px, menu
+  row 73px → 62px (tabs 61px → 53px, labels/badges intact),
+  heart Home 92px circle → 84px heart outline (accent stroke,
+  darker fill, "Home" centred in upper lobes, turn dot on the
+  heart edge; shrinks to 56px in-row on sheet/scroll with
+  "Home" at 8px still inside), cards 129px → 116px (tighter
+  padding/gaps, name/turn/count/latest intact), Start turn
+  54px → 46px, margins between metre/menu/cards/button
+  tightened. Measured at 390px (probe bboxes, metre top →
+  Start turn bottom): 329px → 277px (−52px). Order metre >
+  menu > cards > Start turn, sheets, drawer, data preserved.
+  Probe 390 + 1440 screenshots; Create sheet shrink + Home
+  tap-back driven.
+- Push: source-only snapshot (same allowlist, secret/private
+  scan) to gemquota/us main, commit "Condense top dash,
+  heart-outline Home", fresh HEAD check first (40e2063
+  expected), fresh list_commits after; approval pending
+  reported pending, never landed. Ledger act_2adc646bf46fde34,
+  key condense-top-dash-heart-border-push-2026-12-26.

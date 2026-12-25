@@ -22,6 +22,21 @@ snapshot of the lines ages by a commit.
 
 ## vD:0.1.0-1 — 25-12-2026 · dev 🐦
 
+- Condense top dash, heart-outline Home (Dayne, 26-12-2026):
+  the top main dash is tighter overall — love metre bar,
+  menu row, Riss/Dayne cards and the attached Start turn
+  button all sit closer with less padding (measured at
+  390px: metre top to Start turn bottom 329px → 277px;
+  menu 73px → 62px, cards 129px → 116px). The circle around
+  the heart is gone: the heart shape itself is the Home
+  button's border (accent outline, darker fill) with "Home"
+  centred inside the upper lobes, still big and overlapping
+  the menu and cards, turn dot on the heart's edge. It
+  still shrinks into the menu row on sheet-open/scroll,
+  with "Home" scaling down inside the smaller heart.
+  Order (metre → menu → cards → Start turn), sheets,
+  SYNC drawer, data and identity locks preserved.
+
 - Love meter above menu, Start turn under cards (Dayne,
   26-12-2026): the love metre divider moves to the very top of
   Home, ABOVE the menu (full-width bar, text + percentage inside,
