@@ -97,3 +97,18 @@
   after verifying HEAD was still
   `6330d238972fa4feffbfcf396e41a9854fa196dc`. No new SHA baked into
   source — the drawer reads `gemquota/us` HEAD live.
+
+- Format update (same day, Dayne's exact lines): drawer header is now
+  `[Pub 💞 {pubVersion}] [ℹ️ commits] [{shortSha}] {dd-mm@hh:mm}` /
+  `[dev 🐦 {devVersion}] [ℹ️ changelog] [{shortSha}] {dd-mm@hh:mm}` /
+  `{age} ✅ Up to date! 🆚 + sync drawer` — capital Pub, ℹ️ links
+  (Pub → rissaann139/us commits, dev → gemquota/us CHANGELOG), no
+  parentheses/owner-emoji/log word. Age is elapsed since the Pub HEAD
+  commit (44m / 1h05m style, ticking); "Up to date!" only when
+  behindBy = 0, otherwise the honest behind count. Dev version stays
+  `v0.1.0-1/D`. CHANGELOG.md header carries the same two lines (may
+  lag one commit; drawer is live). The `v0.1.0-1/D` snapshot had
+  already pushed as `f38c8b09b1c00eee539c30ea322edbe9d917de3e`
+  (verified by fresh list_commits + CHANGELOG read) before this
+  format arrived, so the format goes up as a follow-up snapshot
+  commit on gemquota/us main, HEAD re-checked fresh first.

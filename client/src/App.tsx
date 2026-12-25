@@ -10356,74 +10356,99 @@ function syncStamp(iso: string | null): string {
   return `${get("day")}-${get("month")}@${get("hour")}:${get("minute")}`;
 }
 
-/* Dayne's pub/dev version lines, live: real HEAD short SHA, commit
-   link, owner link and Brisbane commit date per repo, read from
-   GitHub server-side. No HEAD yet reads "pending", never a fake
-   hash. Versions are fork-assigned (see CHANGELOG.md), not
-   upstream-declared. */
+/* Elapsed time since an instant, Dayne's compact style: 44m,
+   1h05m, then 2d03h. Recomputed on a tick so the age line stays
+   honest while the drawer sits open. */
+function syncAge(iso: string | null, now: number): string {
+  if (!iso) return "—";
+  const mins = Math.max(0, Math.floor((now - new Date(iso).getTime()) / 60_000));
+  if (mins < 60) return `${mins}m`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return `${hours}h${String(mins % 60).padStart(2, "0")}m`;
+  return `${Math.floor(hours / 24)}d${String(hours % 24).padStart(2, "0")}h`;
+}
+
+/* Dayne's Pub/dev version lines, live (format 2026-12-25):
+   [Pub 💞 v0.1.0-1] [ℹ️ commits] [36a0c57] 25-12@17:31
+   [dev 🐦 v0.1.0-1/D] [ℹ️ changelog] [f38c8b0] 25-12@18:32
+   44m ✅ Up to date! 🆚 + sync drawer
+   Real HEAD short SHA, commit link and Brisbane commit date per
+   repo, read from GitHub server-side; no HEAD yet reads "pending",
+   never a fake hash. Age counts from the Pub HEAD commit;
+   "Up to date!" only when behindBy is exactly 0, otherwise the
+   honest behind count. Versions are fork-assigned (see
+   CHANGELOG.md): Pub vX.Y.Z-N, dev the same base plus /D. */
 function SyncVersionLines({ data }: { data: SyncState }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(timer);
+  }, []);
+  const linkClass =
+    "font-semibold underline decoration-dotted underline-offset-2";
   const line = (
     label: string,
     version: string,
     repo: SyncState["repo"],
-    ownerMark: string,
-    log: boolean,
-  ) => {
-    const owner = repo.fullName.split("/")[0] ?? "";
-    const linkClass =
-      "font-semibold underline decoration-dotted underline-offset-2";
-    return (
-      <p className="font-mono text-[13px] leading-relaxed">
-        <a href={repo.url} target="_blank" rel="noreferrer" className={linkClass}>
-          {label} {version}
-        </a>{" "}
-        (
-        {repo.headSha ? (
-          <a
-            href={`${repo.url}/commit/${repo.headSha}`}
-            target="_blank"
-            rel="noreferrer"
-            className={linkClass}
-          >
-            {repo.headSha.slice(0, 7)}
-          </a>
-        ) : (
-          "pending"
-        )}
-        ){" "}
+    infoUrl: string,
+    infoLabel: string,
+  ) => (
+    <p className="font-mono text-[13px] leading-relaxed">
+      <a href={repo.url} target="_blank" rel="noreferrer" className={linkClass}>
+        {label} {version}
+      </a>{" "}
+      <a
+        href={infoUrl}
+        target="_blank"
+        rel="noreferrer"
+        className={linkClass}
+        aria-label={infoLabel}
+      >
+        ℹ️
+      </a>{" "}
+      {repo.headSha ? (
         <a
-          href={`https://github.com/${owner}`}
+          href={`${repo.url}/commit/${repo.headSha}`}
           target="_blank"
           rel="noreferrer"
           className={linkClass}
-          aria-label={`${owner} on GitHub`}
         >
-          {ownerMark}
-        </a>{" "}
-        {syncStamp(repo.headAt)}
-        {log && (
-          <>
-            {" "}
-            <a
-              href={`${repo.url}/blob/main/CHANGELOG.md`}
-              target="_blank"
-              rel="noreferrer"
-              className={linkClass}
-            >
-              log
-            </a>
-          </>
-        )}
-      </p>
-    );
-  };
+          {repo.headSha.slice(0, 7)}
+        </a>
+      ) : (
+        "pending"
+      )}{" "}
+      {syncStamp(repo.headAt)}
+    </p>
+  );
+  const status =
+    data.behindBy === 0
+      ? "✅ Up to date!"
+      : data.behindBy !== null
+        ? `⚠️ ${data.behindBy} behind`
+        : "⚠️ behind unknown";
   return (
     <div
       aria-label="Pub and dev versions"
       className="mt-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5"
     >
-      {line("pub 💞", data.pubVersion, data.repo, "💞", false)}
-      {line("dev 🐦", data.devVersion, data.forkRepo, "🐦", true)}
+      {line(
+        "Pub 💞",
+        data.pubVersion,
+        data.repo,
+        `${data.repo.url}/commits/${data.repo.defaultBranch ?? "main"}`,
+        `${data.repo.fullName} commits on GitHub`,
+      )}
+      {line(
+        "dev 🐦",
+        data.devVersion,
+        data.forkRepo,
+        `${data.forkRepo.url}/blob/main/CHANGELOG.md`,
+        `${data.forkRepo.fullName} changelog on GitHub`,
+      )}
+      <p className="font-mono text-[13px] leading-relaxed">
+        {syncAge(data.repo.headAt, now)} {status} 🆚 + sync drawer
+      </p>
     </div>
   );
 }
