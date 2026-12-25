@@ -22,6 +22,18 @@ snapshot of the lines ages by a commit.
 
 ## vD:0.1.0-1 — 25-12-2026 · dev 🐦
 
+- Big heart Home button (Dayne, 26-12-2026): the heart between
+  the Riss/Dayne cards IS the Home button — one large heart
+  centred in the menu's reserved middle cell, overlapping the
+  menu bar above and the cards below across the love metre
+  divider (darker fill, circular accent border, turn dot kept,
+  "Home" label inside). The separate small menu heart and the
+  decorative between-cards heart are gone. The metre text splits
+  either side of it inside the bar (💗 Love metre | score% ·
+  label). It shrinks back into the menu row when a sheet opens
+  or the page scrolls so it never blocks Create/Us, sheet or
+  card taps.
+
 - Love meter divider under menu, Riss/Dayne cards (Dayne,
   26-12-2026): directly under the top menu on Home, the love
   metre is now a full-width divider bar edge-to-edge with its

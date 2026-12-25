@@ -548,3 +548,13 @@
   verified), fresh list_commits after; approval pending
   reported pending, never landed. Ledger act_04d4ecafdfebc55b,
   key love-meter-divider-cards-push-2026-12-26.
+- Refinement (Dayne 03:38 AEST): Home button is one BIG heart
+  overlapping the menu bar AND the cards — the between-cards
+  heart IS the Home button. Centre menu cell reserved, small
+  menu heart + decorative card heart removed, metre text split
+  either side of the heart inside the bar, turn dot + darker
+  circular border kept. Shrinks into the menu row on sheet-open
+  / scroll so it blocks no taps. Probe 390 + 1440 overlap +
+  tap-from-another-section. Push same source-only allowlist,
+  commit "Big heart Home button overlapping menu and cards",
+  fresh HEAD check first (09b0609 expected).

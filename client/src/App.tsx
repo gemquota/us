@@ -761,16 +761,24 @@ function LoveMeter({
               : "0 0 18px rgba(255,46,136,0.55)",
           }}
         />
-        {/* Text + percentage inside the bar, centred, readable over
-            both the fill and the unfilled track. */}
+        {/* Text + percentage inside the bar, split either side of
+            the big heart Home button that overlaps the bar's
+            centre (Dayne, 2026-12-26), readable over both the
+            fill and the unfilled track. The percentage leads the
+            right side so it can never truncate away. */}
         <p
           aria-hidden="true"
-          className="absolute inset-0 flex items-center justify-center gap-1.5 truncate px-10 text-center text-[13px] font-bold leading-none text-white"
+          className="absolute left-2 right-1/2 top-1/2 mr-[48px] -translate-y-1/2 truncate text-right text-[12px] font-bold leading-none text-white sm:text-[13px]"
           style={{ textShadow: "0 1px 3px rgba(0,0,0,0.95), 0 0 7px rgba(0,0,0,0.85)" }}
         >
-          <span className="truncate">
-            💗 Love metre · {meter.label} · {meter.score}%{meter.score > 100 ? " ✨" : ""} {trendArrow}
-          </span>
+          💗 Love metre
+        </p>
+        <p
+          aria-hidden="true"
+          className="absolute left-1/2 right-9 top-1/2 ml-[48px] -translate-y-1/2 truncate text-left text-[12px] font-bold leading-none text-white sm:text-[13px]"
+          style={{ textShadow: "0 1px 3px rgba(0,0,0,0.95), 0 0 7px rgba(0,0,0,0.85)" }}
+        >
+          {meter.score}%{meter.score > 100 ? " ✨" : ""} · {meter.label}<span className="hidden min-[480px]:inline"> {trendArrow}</span>
         </p>
         <button
           type="button"
@@ -815,12 +823,13 @@ function LoveMeterDetail({
   );
 }
 
-/* Riss | 💞 | Dayne cards directly under the love metre divider
+/* Riss | Dayne cards directly under the love metre divider
    (Dayne, 2026-12-26): each card shows the person, whose turn it
    is (highlighted), their piece count and latest piece from the
-   board data; the heart emoji sits centred on the seam between
-   them. Tapping a card opens that person's pieces, same filter as
-   the Create sheet. */
+   board data. The heart between them is the big Home button
+   overlapping down from the menu across the divider onto the
+   cards' seam. Tapping a card opens that person's pieces, same
+   filter as the Create sheet. */
 function PersonCards({
   pieces,
   turn,
@@ -833,7 +842,7 @@ function PersonCards({
   onOpenPieces: (person: Person) => void;
 }) {
   return (
-    <div className="relative mt-3 grid grid-cols-2 gap-3" role="group" aria-label="Riss and Dayne">
+    <div className="relative mt-5 grid grid-cols-2 gap-3" role="group" aria-label="Riss and Dayne">
       {(["riss", "dayne"] as const).map((person) => {
         const mine = pieces.filter((piece) => piece.person === person);
         const latest = mine[0];
@@ -844,7 +853,7 @@ function PersonCards({
             type="button"
             aria-label={`Open ${NAME[person]}'s pieces — ${mine.length} ${mine.length === 1 ? "piece" : "pieces"}${isTurn ? `, ${person === me ? "your" : "their"} turn` : ""}`}
             onClick={() => onOpenPieces(person)}
-            className="min-w-0 rounded-2xl border-2 bg-[var(--surface)] px-3 py-3 text-center"
+            className="min-w-0 rounded-2xl border-2 bg-[var(--surface)] px-3 pb-3 pt-4 text-center"
             style={{
               borderColor: isTurn ? PERSON_COLOR[person] : "var(--border)",
               boxShadow: isTurn ? `0 0 22px ${PERSON_COLOR[person]}55` : undefined,
@@ -881,12 +890,9 @@ function PersonCards({
           </button>
         );
       })}
-      <span
-        aria-hidden="true"
-        className="pointer-events-none absolute left-1/2 top-1/2 z-10 flex h-11 w-11 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--bg)] text-[22px] leading-none shadow-[0_4px_16px_rgba(0,0,0,0.6)]"
-      >
-        💞
-      </span>
+      {/* No decorative heart here: the heart between the cards IS
+          the big Home button, overlapping down from the menu
+          (Dayne, 2026-12-26) — see the top menu. */}
     </div>
   );
 }
@@ -13067,6 +13073,17 @@ export function App() {
   // was opened last so the Make sheet can mark it.
   const [activeParent, setActiveParent] = useState<ParentTab>("home");
   const [openSheet, setOpenSheet] = useState<Exclude<ParentTab, "home"> | null>(null);
+  // The big heart Home button (Dayne, 2026-12-26) overlaps the menu
+  // bar and the Riss/Dayne cards at the top of the page; once the
+  // page scrolls (or a sheet opens under the menu) it shrinks back
+  // into the menu row so it never blocks content or sheet taps.
+  const [heartScrolled, setHeartScrolled] = useState(false);
+  useEffect(() => {
+    const onScroll = () => setHeartScrolled(window.scrollY > 160);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
   const [piecesFilter, setPiecesFilter] = useState<"all" | Person>("all");
   // An open sheet closes on an outside tap or Escape.
   useEffect(() => {
@@ -13732,8 +13749,9 @@ export function App() {
   const openNotices = data ? data.notices.filter((n) => !n.done).length : 0;
   // The five top tabs at the very top of the page, no header
   // above them (Dayne, 2026-12-26): Dev · Create · ♥ Home · Us ·
-  // More. Home sits centre with a heart, slightly darker inside
-  // a circular border; Create (left of home) and Us (right) wear
+  // More. Home is one BIG heart button in the reserved centre
+  // cell, overlapping the menu bar and the cards below, slightly
+  // darker inside a circular border; Create (left) and Us wear
   // the standard header accent colour; Dev and More on the
   // outside are slightly less accented. Badges: open notices on
   // Us, inbox unread on More (no total-pieces count).
@@ -14054,6 +14072,64 @@ export function App() {
                 const Icon = tab.icon;
                 const active = activeParent === tab.id;
                 const sheetOpen = tab.id !== "home" && openSheet === tab.id;
+                if (tab.id === "home") {
+                  /* The BIG heart Home button (Dayne, 2026-12-26):
+                     one large heart centred in the reserved middle
+                     cell, overlapping the menu bar above and the
+                     Riss/Dayne cards below — the heart between the
+                     cards IS this button, not a second decorative
+                     heart. Darker fill, circular accent border,
+                     turn dot preserved. It shrinks back into the
+                     menu row when a sheet opens or the page
+                     scrolls, so it never blocks sheet/card taps. */
+                  const small = openSheet !== null || heartScrolled;
+                  return (
+                    <span key={tab.id} className="relative block h-[73px] min-w-0">
+                      <button
+                        type="button"
+                        role="tab"
+                        data-parent-tab={tab.id}
+                        aria-selected={active}
+                        aria-label="Home"
+                        onClick={() => onParentTab(tab.id)}
+                        className={`absolute left-1/2 z-40 flex -translate-x-1/2 flex-col items-center justify-center gap-0 rounded-full border-2 leading-none transition-all duration-300 ${
+                          small ? "top-0 h-14 w-14" : "top-[58px] h-[92px] w-[92px]"
+                        }`}
+                        style={{
+                          borderColor: "var(--accent)",
+                          background: active ? "#2a0512" : "rgba(0,0,0,0.82)",
+                          boxShadow: active
+                            ? "0 0 0 1px rgba(255,46,136,0.55), 0 10px 28px rgba(0,0,0,0.65), 0 0 24px rgba(255,46,136,0.35)"
+                            : "inset 0 0 0 1px rgba(255,46,136,0.25), 0 10px 28px rgba(0,0,0,0.65)",
+                          color: "var(--accent)",
+                        }}
+                      >
+                        <Heart
+                          size={small ? 22 : 38}
+                          fill="currentColor"
+                          aria-hidden="true"
+                          className="transition-all duration-300"
+                        />
+                        <span
+                          aria-hidden="true"
+                          className={`font-bold text-[var(--text)] transition-all duration-300 ${
+                            small ? "text-[9px]" : "text-[11px]"
+                          }`}
+                        >
+                          Home
+                        </span>
+                        {data && (
+                          <span
+                            aria-hidden="true"
+                            title={`${NAME[data.turn]}'s turn`}
+                            className="absolute right-1 top-1 h-3.5 w-3.5 rounded-full border-2 border-[var(--bg)]"
+                            style={{ backgroundColor: PERSON_COLOR[data.turn] }}
+                          />
+                        )}
+                      </button>
+                    </span>
+                  );
+                }
                 return (
                   <button
                     key={tab.id}
@@ -14064,74 +14140,43 @@ export function App() {
                     aria-label={
                       tab.badge ? `${tab.label}, ${tab.badge} ${tab.badgeNoun}` : tab.label
                     }
-                    aria-haspopup={tab.id === "home" ? undefined : "menu"}
-                    aria-expanded={tab.id === "home" ? undefined : sheetOpen}
-                    aria-controls={tab.id === "home" ? undefined : `nav-sheet-${tab.id}`}
+                    aria-haspopup="menu"
+                    aria-expanded={sheetOpen}
+                    aria-controls={`nav-sheet-${tab.id}`}
                     onClick={() => onParentTab(tab.id)}
                     className="relative flex min-w-0 flex-col items-center justify-end gap-0.5 px-1 py-1 text-center text-xs font-bold leading-tight"
                     style={{
                       color:
-                        tab.tier === "home"
-                          ? "var(--text)"
-                          : active || sheetOpen
-                            ? "#fff"
-                            : tab.tier === "accent"
-                              ? "var(--accent)"
-                              : "var(--dim)",
+                        active || sheetOpen
+                          ? "#fff"
+                          : tab.tier === "accent"
+                            ? "var(--accent)"
+                            : "var(--dim)",
                       opacity: tab.tier === "outer" && !active && !sheetOpen ? 0.72 : 1,
                     }}
                   >
-                    {tab.tier === "home" ? (
-                      <span
-                        aria-hidden="true"
-                        className="relative flex h-12 w-12 items-center justify-center rounded-full border-2"
-                        style={{
-                          borderColor: "var(--accent)",
-                          /* Slightly darker than the accent tabs
-                             either side, active or not (Dayne,
-                             2026-12-26): near-black plum fill,
-                             accent heart + circular border. */
-                          background: active ? "#2a0512" : "rgba(0,0,0,0.72)",
-                          boxShadow: active
-                            ? "0 0 0 1px rgba(255,46,136,0.55), 0 6px 18px rgba(0,0,0,0.6)"
-                            : "inset 0 0 0 1px rgba(255,46,136,0.25)",
-                          color: "var(--accent)",
-                        }}
-                      >
-                        <Heart size={22} fill="currentColor" />
-                        {data && (
-                          <span
-                            aria-hidden="true"
-                            title={`${NAME[data.turn]}'s turn`}
-                            className="absolute -right-0.5 -top-0.5 h-3 w-3 rounded-full border-2 border-[var(--bg)]"
-                            style={{ backgroundColor: PERSON_COLOR[data.turn] }}
-                          />
-                        )}
-                      </span>
-                    ) : (
-                      <span
-                        aria-hidden="true"
-                        className="flex h-9 w-full items-center justify-center rounded-xl"
-                        style={{
-                          background:
-                            active || sheetOpen
-                              ? "linear-gradient(90deg, var(--accent-red), var(--accent))"
-                              : tab.tier === "accent"
-                                ? "var(--surface-2)"
-                                : "transparent",
-                          border:
-                            tab.tier === "accent"
-                              ? "1px solid var(--border)"
-                              : "1px solid transparent",
-                          boxShadow:
-                            active || sheetOpen
-                              ? "0 6px 20px rgba(255,46,136,0.35)"
-                              : undefined,
-                        }}
-                      >
-                        <Icon size={16} className="shrink-0" />
-                      </span>
-                    )}
+                    <span
+                      aria-hidden="true"
+                      className="flex h-9 w-full items-center justify-center rounded-xl"
+                      style={{
+                        background:
+                          active || sheetOpen
+                            ? "linear-gradient(90deg, var(--accent-red), var(--accent))"
+                            : tab.tier === "accent"
+                              ? "var(--surface-2)"
+                              : "transparent",
+                        border:
+                          tab.tier === "accent"
+                            ? "1px solid var(--border)"
+                            : "1px solid transparent",
+                        boxShadow:
+                          active || sheetOpen
+                            ? "0 6px 20px rgba(255,46,136,0.35)"
+                            : undefined,
+                      }}
+                    >
+                      <Icon size={16} className="shrink-0" />
+                    </span>
                     <span className="min-w-0">{tab.label}</span>
                     {tab.badge !== undefined && tab.badge > 0 && (
                       <span
