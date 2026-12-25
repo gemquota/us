@@ -22,6 +22,24 @@ snapshot of the lines ages by a commit.
 
 ## vD:0.1.0-1 — 25-12-2026 · dev 🐦
 
+- Revert title-bar flip sidebar; SYNC drawer full-screen (Dayne,
+  26-12-2026): the 02:27 redesign below is reverted — no
+  Branches | Commits title-bar toggle, no ‹ › pub/dev flip, no
+  25vw/220px sidebar, no narrow-simplified minicards. Restored:
+  Branches | 💞 commits | 🐦 commits tabs edge-to-edge full
+  width, two branch lanes side by side, 2-segment accordion +
+  draggable divider, combined Sync button + Sync log module,
+  four filters in one equal row, dark plum
+  "Sync latest 💞 → 🐦" CTA, legacy cards honest
+  ("✅ Synced · legacy", no stage count/?). Then the drawer
+  expands to fill the whole screen when open — 100vw × 100dvh
+  overlay on phone and desktop, app behind fully covered (no
+  proportional scaling while open), version lines single-row
+  centred, lanes/minicards using the full width, modules
+  filling the height. Close is the × pinned top-right of the
+  drawer header (Escape also closes on desktop); the SYNC edge
+  tab opens it and is covered while it is open.
+
 - Drawer title-bar toggles, pub/dev flip, 25% sidebar (Dayne,
   26-12-2026 redesign, superseding the 88% phone drawer and
   top-right × below): segment 1's title bar carries a

@@ -457,3 +457,32 @@
   simplified minicards", fresh HEAD check first (99a3325
   expected), scan clean, fresh list_commits after. Ledger
   act_768dbaa244dc3366.
+
+## Drawer full-screen, flip sidebar reverted (2026-12-26 02:33 AEST)
+- Dayne: revert the last sidebar change (02:27 title-bar
+  Branches|Commits toggle, ‹ › pub/dev flip, 25vw/220px-min
+  sidebar, simplified narrow minicards; pushed bcbab9e), restore
+  the 99a3325 review-fix drawer structure (version lines,
+  Branches/💞 commits/🐦 commits tabs full-width, two lanes side
+  by side, accordion 2 segments + draggable divider, combined
+  Sync+log module, filters one row, plum CTA, legacy cards
+  honest), then make the drawer expand to fill width and cover
+  the whole screen: 100vw × 100dvh overlay phone + desktop, app
+  behind fully covered, proportional scale disabled while open
+  (identity plumbing retained), content full width, version
+  lines single row centred, modules fill height.
+- Close affordance chosen: × pinned top-right of the drawer
+  header + Escape; SYNC edge tab opens the drawer and is
+  covered while open. Review fixes kept (legacy
+  "✅ Synced · legacy" no 1/6/?, no duplicate banner, dark plum
+  "Sync latest 💞 → 🐦", header inset, ℹ️ labels, vA/vD +
+  dd/MM-hh:mm). Branch-ratio storage back to v2 key/0.58.
+- Push: source-only snapshot (same 44-file allowlist, secret/
+  private scan) to gemquota/us main, commit "Revert title-bar
+  flip sidebar; SYNC drawer full-screen", fresh HEAD check first
+  (bcbab9e expected), fresh list_commits after; approval pending
+  reported pending, never landed. Ledger act_027af8e99c33c509,
+  key drawer-fullscreen-revert-flip-push-gemquota-us-2026-12-26.
+  Probe 390 + 1440: drawer measured covering whole screen,
+  tabs/lanes restored, close driven. Data/locks/private
+  untouched.
