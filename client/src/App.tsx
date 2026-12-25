@@ -11066,6 +11066,50 @@ function SyncDrawer({
       // Per-device persistence is best-effort; the drag still works.
     }
   };
+  // Accordion drawer (Dayne, 2026-12-26): two segments under the
+  // three version lines — 1) branches/commits, 2) Sync button +
+  // Sync log — each collapsible/expandable independently of the
+  // other (both may be open, either, or neither). Expand state
+  // persists per device in localStorage; both start expanded.
+  // When both are open the draggable divider still splits the
+  // height between them; a lone open segment takes it all.
+  const readAccordion = (key: string): boolean => {
+    try {
+      return window.localStorage.getItem(key) !== "0";
+    } catch {
+      return true;
+    }
+  };
+  const [branchesOpen, setBranchesOpen] = useState<boolean>(() =>
+    readAccordion("sync-drawer-accordion-branches"),
+  );
+  const [syncOpen, setSyncOpen] = useState<boolean>(() =>
+    readAccordion("sync-drawer-accordion-sync"),
+  );
+  const toggleBranches = () =>
+    setBranchesOpen((prev) => {
+      try {
+        window.localStorage.setItem(
+          "sync-drawer-accordion-branches",
+          prev ? "0" : "1",
+        );
+      } catch {
+        // Best-effort per-device persistence.
+      }
+      return !prev;
+    });
+  const toggleSyncSegment = () =>
+    setSyncOpen((prev) => {
+      try {
+        window.localStorage.setItem(
+          "sync-drawer-accordion-sync",
+          prev ? "0" : "1",
+        );
+      } catch {
+        // Best-effort per-device persistence.
+      }
+      return !prev;
+    });
   const modulesRef = useRef<HTMLDivElement>(null);
   const dividerDragRef = useRef(false);
   const [dividerDragging, setDividerDragging] = useState(false);
@@ -11303,9 +11347,56 @@ function SyncDrawer({
                     aria-label="Branches and history"
                     data-sync-module="branches"
                     className="flex min-h-0 flex-col"
-                    style={{ flexGrow: branchRatio, flexShrink: 1, flexBasis: 0 }}
+                    style={
+                      branchesOpen
+                        ? {
+                            flexGrow: syncOpen ? branchRatio : 1,
+                            flexShrink: 1,
+                            flexBasis: 0,
+                          }
+                        : { flexGrow: 0, flexShrink: 0, flexBasis: "auto" }
+                    }
                   >
+                    {/* Accordion segment 1 header (Dayne, 2026-12-26):
+                        tap to collapse/expand branches & commits,
+                        independently of segment 2. The drawer close
+                        × lives at its right end. */}
+                    <div className="flex shrink-0 items-stretch border-y border-[var(--border)] bg-[var(--surface-2)]">
+                      <button
+                        type="button"
+                        aria-expanded={branchesOpen}
+                        aria-controls="sync-segment-branches"
+                        aria-label={
+                          branchesOpen
+                            ? "Collapse branches and commits segment"
+                            : "Expand branches and commits segment"
+                        }
+                        onClick={toggleBranches}
+                        className="flex h-9 min-h-0 min-w-0 flex-1 items-center gap-2 px-2.5 py-0 text-left text-xs font-bold leading-none text-[#ffb066]"
+                      >
+                        <GitBranch size={14} aria-hidden="true" className="shrink-0" />
+                        <span className="min-w-0 flex-1 truncate">
+                          Branches &amp; commits
+                        </span>
+                        {branchesOpen ? (
+                          <ChevronUp size={15} aria-hidden="true" className="shrink-0" />
+                        ) : (
+                          <ChevronDown size={15} aria-hidden="true" className="shrink-0" />
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        aria-label="Close sync drawer"
+                        onClick={() => setOpen(false)}
+                        className="flex w-9 shrink-0 items-center justify-center text-[var(--dim)]"
+                      >
+                        <X size={15} aria-hidden="true" />
+                      </button>
+                    </div>
+                    {branchesOpen && (
+                      <>
                     <div
+                      id="sync-segment-branches"
                       className="flex w-full shrink-0 px-0"
                       role="group"
                       aria-label="Branches and history views"
@@ -11341,15 +11432,22 @@ function SyncDrawer({
                       <div>
                         {/* Dashed sync connector: how the lanes relate,
                             stated honestly from the real behind count. */}
-                        <p className="mb-3 rounded-xl border border-dashed border-[#ff8a00]/60 px-2.5 py-2 text-center text-[11px] leading-relaxed text-[var(--dim)]">
+                        <p
+                          className="mb-3 whitespace-nowrap rounded-xl border border-dashed border-[#ff8a00]/60 px-1.5 py-2 text-center text-[11px] leading-relaxed text-[var(--dim)]"
+                          title={
+                            data.behindBy === null
+                              ? "Behind unknown — last pulled isn't in the fetched window, or the lanes diverged"
+                              : undefined
+                          }
+                        >
                           💞 pub{" "}
                           <code className="font-bold text-[var(--text)]">
                             {data.lastPulledSha.slice(0, 7)}
                           </code>{" "}
-                          ┄ sync ┄▶ 🐦 dev ·{" "}
+                          ┄▶ 🐦 dev ·{" "}
                           {data.behindBy === 0 ? (
                             <strong className="text-[#2fbf71]">
-                              ✅ 0 behind — up to date
+                              ✅ up to date
                             </strong>
                           ) : data.behindBy !== null ? (
                             <strong className="text-[#ffb066]">
@@ -11357,8 +11455,7 @@ function SyncDrawer({
                             </strong>
                           ) : (
                             <strong className="text-[#ffb066]">
-                              ⚠️ behind unknown — last pulled isn't in the
-                              fetched window, or the lanes diverged
+                              ⚠️ behind unknown
                             </strong>
                           )}
                         </p>
@@ -11408,6 +11505,8 @@ function SyncDrawer({
                       />
                     )}
                     </div>
+                      </>
+                    )}
                   </section>
                   {/* Draggable line spacer (Dayne, 2026-12-25):
                       drag up/down (touch or mouse, pointer events)
@@ -11417,6 +11516,7 @@ function SyncDrawer({
                       device. The × at the right end closes the
                       drawer (the old title row that held it is
                       gone). */}
+                  {branchesOpen && syncOpen && (
                   <div
                     role="separator"
                     aria-orientation="horizontal"
@@ -11482,16 +11582,8 @@ function SyncDrawer({
                         opacity: dividerDragging ? 1 : 0.65,
                       }}
                     />
-                    <button
-                      type="button"
-                      aria-label="Close sync drawer"
-                      onPointerDown={(e) => e.stopPropagation()}
-                      onClick={() => setOpen(false)}
-                      className="absolute right-0 top-1/2 -translate-y-1/2 p-1 text-[var(--dim)]"
-                    >
-                      <X size={15} aria-hidden="true" />
-                    </button>
                   </div>
+                  )}
 
                   {/* ONE combined sync module below the divider
                       (Dayne, 2026-12-25): the Sync button and the
@@ -11507,13 +11599,46 @@ function SyncDrawer({
                     aria-label="Sync"
                     data-sync-module="next"
                     className="flex min-h-0 flex-col"
-                    style={{
-                      flexGrow: 1 - branchRatio,
-                      flexShrink: 1,
-                      flexBasis: 0,
-                    }}
+                    style={
+                      syncOpen
+                        ? {
+                            flexGrow: branchesOpen ? 1 - branchRatio : 1,
+                            flexShrink: 1,
+                            flexBasis: 0,
+                          }
+                        : { flexGrow: 0, flexShrink: 0, flexBasis: "auto" }
+                    }
                   >
-                    <div className="relative shrink-0">
+                    {/* Accordion segment 2 header (Dayne, 2026-12-26):
+                        tap to collapse/expand the Sync button + Sync
+                        log, independently of segment 1. */}
+                    <div className="flex shrink-0 items-stretch border-y border-[var(--border)] bg-[var(--surface-2)]">
+                      <button
+                        type="button"
+                        aria-expanded={syncOpen}
+                        aria-controls="sync-segment-sync"
+                        aria-label={
+                          syncOpen
+                            ? "Collapse sync and log segment"
+                            : "Expand sync and log segment"
+                        }
+                        onClick={toggleSyncSegment}
+                        className="flex h-9 min-h-0 min-w-0 flex-1 items-center gap-2 px-2.5 py-0 text-left text-xs font-bold leading-none text-[#ffb066]"
+                      >
+                        <History size={14} aria-hidden="true" className="shrink-0" />
+                        <span className="min-w-0 flex-1 truncate">
+                          Sync &amp; log
+                        </span>
+                        {syncOpen ? (
+                          <ChevronUp size={15} aria-hidden="true" className="shrink-0" />
+                        ) : (
+                          <ChevronDown size={15} aria-hidden="true" className="shrink-0" />
+                        )}
+                      </button>
+                    </div>
+                    {syncOpen && (
+                      <>
+                    <div id="sync-segment-sync" className="relative shrink-0">
                       <button
                         type="button"
                         disabled={!data.canSync || syncing || pull.isPending}
@@ -11688,6 +11813,8 @@ function SyncDrawer({
                         </ul>
                       )}
                     </div>
+                      </>
+                    )}
                   </section>
                 </>
               )}

@@ -374,3 +374,27 @@
   secret/private scan first). Caveat stands: 💞 changes Riss's
   Muse has not pushed to `rissaann139/us` beyond what the live
   inspection observed remain invisible from here.
+
+## Sync connector one row (2026-12-26 02:05 AEST)
+- Dayne: connector line "💞 pub 36a0c57 ┄ sync ┄▶ 🐦 dev · ✅ 0
+  behind — up to date" wrapped after the 0 at drawer width; it
+  fits up to the 0. Shortened to "💞 pub {sha} ┄▶ 🐦 dev ·
+  ✅ up to date" (dropped "sync" and "0 behind —"),
+  whitespace-nowrap, centred. Behind >0 still shows the real
+  dynamic count "⚠️ N behind"; unknown shortens to
+  "⚠️ behind unknown" with the full reason in the tooltip.
+  Source-only snapshot pushed to `gemquota/us` main per prior
+  pattern (allowlist, secret/private scan, fresh HEAD check
+  before, fresh list_commits after); probe-verified one row at
+  phone width. No data/locks/private touched.
+- Accordion drawer (same build, Dayne 02:07): drawer restyled as
+  a 2-segment accordion under the 3 version lines — segment 1
+  Branches & commits, segment 2 Sync & log — each header tap
+  collapses/expands independently (both/either/neither open),
+  expand state persisted per device in localStorage
+  (`sync-drawer-accordion-branches`/`-sync`, both expanded by
+  default), lone open segment takes full height, draggable
+  divider retained only while both are open, close × moved to
+  segment 1 header. Connector line exactly
+  "💞 pub {sha} ┄▶ 🐦 dev · ✅ up to date" with dynamic
+  hash/status.

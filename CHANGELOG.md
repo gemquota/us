@@ -22,6 +22,23 @@ snapshot of the lines ages by a commit.
 
 ## vD:0.1.0-1 — 25-12-2026 · dev 🐦
 
+- Sync connector line fits one row (Dayne, 26-12-2026): the
+  dashed connector under the version lines wrapped after the
+  "0" at drawer width ("… ✅ 0 / behind — up to date"). It now
+  reads "💞 pub 36a0c57 ┄▶ 🐦 dev · ✅ up to date" — the word
+  "sync" and "0 behind —" dropped, `whitespace-nowrap`, centred,
+  so the whole line fits one row. Behind by more than zero it
+  still states the real count ("⚠️ N behind"); behind unknown
+  shortens to "⚠️ behind unknown" with the full explanation in
+  the line's tooltip. The drawer is also restyled as a
+  2-segment accordion under the three version lines (Dayne,
+  26-12-2026): segment 1 "Branches & commits", segment 2
+  "Sync & log", each header tap collapses/expands that segment
+  independently of the other (both, either, or neither open),
+  expand state persists per device, a lone open segment takes
+  the full height, and the draggable divider remains while
+  both are open. Close × sits on segment 1's header.
+
 - Live 💞 feature diff (Dayne, 26-12-2026): the actual live 💞
   Space was inspected and its features diffed against this fork /
   pub `36a0c57` — Studio split menu, Development split button,
