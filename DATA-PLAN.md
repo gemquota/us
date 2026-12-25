@@ -219,3 +219,28 @@
   single spacing", fresh HEAD check before (101820b expected),
   44-file allowlist + secret/private scan clean, fresh
   list_commits after. No GitHub Release/tag objects.
+
+## Sync log + multi-stage pipeline (2026-12-25 21:43)
+- Dayne spec: ℹ️ one space after date, version lines +1pt
+  (12px/13px), branch navigator + pub commits + fork commits in
+  ONE combined module under the lines, pull history renamed
+  Sync log with summary minicards (colour filling bar = stages
+  done/total, boolean symbols, tap to expand full entry).
+- Pipeline stages recorded on sync_runs (migration 0025:
+  stages/pub_sha/behind_count/comparison/flags JSON/text):
+  contact Riss's Muse (Gang outside Space, her approval;
+  Space cannot message a peer Muse — UI says so), notify
+  Dayne on push complete, diff check (real data or honestly
+  unavailable), comparison log saved, pull into 💞🐦🚧
+  preserving data/locks, git tab verified retained as overlay.
+  advanceSyncStage (token-gated, not burned) + confirmSync
+  boolean evidence; stage done only with evidence. Waiting =
+  amber, 2h silence = unresolved (not failed), re-press
+  re-dispatches same run. Legacy runs: stages unknown except
+  evidenced pull.
+- This build does NOT contact Riss's Muse; first real run is
+  when Dayne presses Sync. Source-only snapshot pushed to
+  gemquota/us main, commit "Sync log minicards, multi-stage
+  sync pipeline, combined history module", fresh HEAD check
+  first (3691412 expected), scan clean, fresh list_commits
+  after. Ledger act_1fe9cfc1a4fc0a9b.

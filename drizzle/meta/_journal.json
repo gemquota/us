@@ -169,6 +169,13 @@
       "when": 1798184787650,
       "tag": "0024_sync_runs",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "6",
+      "when": 1798199164598,
+      "tag": "0025_sync_stages_and_comparison",
+      "breakpoints": true
     }
   ]
 }

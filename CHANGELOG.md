@@ -22,6 +22,36 @@ snapshot of the lines ages by a commit.
 
 ## vD:0.1.0-1 — 25-12-2026 · dev 🐦
 
+- SYNC drawer redesign (Dayne, 25-12-2026): ℹ️ exactly one space
+  after the date on the pub/dev lines; all three version lines
+  +1pt (12px phone / 13px desktop, drawer re-fits the longest
+  line, still centred single-row single-spaced). Branch
+  navigator, pub commit history and fork (gemquota/us) history
+  combined into ONE "Branches & history" module directly under
+  the lines (segmented Branches | 💞 commits | 🐦 commits).
+- Pull history is now the Sync log: each entry is a summary
+  minicard (status icon, dd/MM-hh:mm, pub → pulled SHA, behind
+  count, duration, colour filling bar = stages done / total —
+  green complete, amber syncing/waiting, red failed, grey
+  queued — stage dots, and boolean evidence as symbols 🔔🔍📝🐦💾
+  with ✅/❌/○/?). Tap a minicard to expand the full entry:
+  summary, comparison log text, and all six stages with
+  status/time/detail/evidence. Pre-stage-tracking entries show
+  ? for what wasn't recorded — nothing invented.
+- Multi-stage sync pipeline: (1) Gang contacts Riss's Muse
+  outside the Space (the Space cannot message a peer Muse;
+  Riss's approval required on her side) to push the latest 💞
+  code to rissaann139/us, (2) Dayne notified when the push
+  completes, (3) real diff check vs last pulled, (4) comparison
+  log entry saved on the run (and in this changelog on push),
+  (5) latest build pulled into 💞🐦🚧 preserving data/locks,
+  (6) SYNC/git tab verified retained as an overlay on top of
+  the pulled code. Stages recorded via advanceSyncStage with
+  the run token; confirmSync carries the boolean evidence.
+  Waiting on Riss is amber/waiting; two hours without a stage
+  report is unresolved, never auto-failed, and pressing Sync
+  re-dispatches Gang for the same run.
+
 - SYNC drawer version lines: single line spacing — the three
   centred pub/dev/status lines sit consecutively with no empty
   lines or extra vertical gaps between them (leading 1.2, no

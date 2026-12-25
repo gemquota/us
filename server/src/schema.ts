@@ -382,7 +382,7 @@ export const alarmDeliveries = sqliteTable("alarm_deliveries", {
   updatedAt: stamp("updated_at"),
 });
 
-/* Sync drawer runs: one row per press of "Pull latest from rissaann139/us".
+/* Sync drawer runs (the Sync log): one row per press of the multi-stage Sync button.
    Code-only sync via GitHub: rissaann139/us (Riss's Muse pushes the
    latest 💞 source there) -> 💞🐦🚧
    (revolving-hearts-bird-construction); this Space's data is never
@@ -395,8 +395,10 @@ export const alarmDeliveries = sqliteTable("alarm_deliveries", {
 export const syncRuns = sqliteTable("sync_runs", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   requestedBy: person("requested_by").notNull(),
+  // "unresolved" = no stage report for a while (e.g. waiting on
+  // Riss's approval): honestly waiting, never auto-failed.
   status: text("status", {
-    enum: ["pending", "running", "synced", "failed"],
+    enum: ["pending", "running", "synced", "failed", "unresolved"],
   }).notNull().default("pending"),
   token: text("token"),
   summary: text("summary").notNull().default(""),
@@ -404,6 +406,20 @@ export const syncRuns = sqliteTable("sync_runs", {
   versionLabel: text("version_label"),
   // Full git SHA of rissaann139/us HEAD this run pulled, when confirmed.
   pulledSha: text("pulled_sha"),
+  // Multi-stage pipeline (Dayne, 2026-12-25): stages JSON — six
+  // stages (contact Riss's Muse, push-complete notify, diff check,
+  // comparison log, pull build, git overlay retained), each with
+  // status/timestamp/detail/evidence. Null on runs recorded before
+  // stage tracking: those render stages as not-recorded, never
+  // invented. pubSha = pub HEAD observed for this run; behindCount
+  // = commits behind at diff time; comparison = the saved diff /
+  // comparison log text; flags = boolean evidence JSON (notified,
+  // diffChecked, comparisonSaved, gitOverlayRetained, dataPreserved).
+  stages: text("stages"),
+  pubSha: text("pub_sha"),
+  behindCount: integer("behind_count"),
+  comparison: text("comparison"),
+  flags: text("flags"),
   createdAt: stamp("created_at"),
   updatedAt: stamp("updated_at"),
   completedAt: integer("completed_at", { mode: "timestamp_ms" }),

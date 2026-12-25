@@ -2302,29 +2302,29 @@ async function prepareCreativeValues(ctx: Ctx, me: Person, args: PieceInput) {
   };
 }
 
-/* ---------------- SYNC drawer (git-style pull via GitHub) ----------------
-   Ported from 💞🐦's SYNC drawer, retargeted per Dayne: sync via
-   GitHub. Riss's Muse pushes the latest 💞 source to the public repo
-   rissaann139/us; this 💞🐦🚧 fork pulls from that repo. Pressing
-   "Pull latest from rissaann139/us" is priority pickup for Dayne —
-   no approval, no confirm step. The Space cannot rebuild itself:
-   pressing Pull records the sync request and dispatches Gang (via
-   ctx.agent.spawnTask, the same dispatch the alarm/nudge deliveries
-   use on this Dayne-hosted Space) to pull repo HEAD, rebuild this
-   Space preserving its data and this drawer, and report back through
-   confirmSync with the single-use token issued at press time and the
-   pulled commit SHA. Nothing is ever marked synced without that
-   token; a task that never reports back within two hours is marked
-   failed honestly. Repo commits shown in the drawer are real git
-   data fetched server-side from the repo's public GitHub commits feed, cached with
-   an honest fetched-at time; a failed fetch is shown plainly and no
-   SHA or diff is ever invented. Code only: this Space's data is
-   untouched, and private solo therapy, drafts and inboxes never
-   sync in either direction. Both repos are public and source-only.
-   This fork's own source is pushed to gemquota/us (Dayne's canary
-   repo, main branch); the drawer reads that repo's real HEAD live
-   the same way, so "last pushed" is whatever GitHub actually holds —
-   push pending, honestly, until a commit lands there. */
+/* ---------------- SYNC drawer (multi-stage sync via GitHub) ----------------
+   Ported from 💞🐦's SYNC drawer, retargeted per Dayne, and grown
+   into a multi-stage pipeline (2026-12-25): pressing Sync records
+   a run with six stages — (1) Gang contacts Riss's Muse outside
+   the Space (the Space cannot message a peer Muse; Riss's
+   approval is required on her side) to push the latest 💞 source
+   to the public repo rissaann139/us, (2) Dayne is notified when
+   the push completes, (3) a real diff check against the
+   last-pulled commit, (4) the comparison log entry is saved on
+   the run, (5) the latest build is pulled into this 💞🐦🚧 fork
+   preserving data and locks, and (6) the SYNC/git tab is verified
+   retained as an overlay on top of the pulled code. Gang records
+   each stage with evidence via advanceSyncStage and finishes via
+   confirmSync, both gated by the single-use token issued at press
+   time; nothing is marked done/synced without evidence. Waiting
+   on Riss is amber/waiting and a two-hour silence is unresolved —
+   never auto-failed. Repo commits shown are real git data fetched
+   server-side from the public GitHub commits feeds (rissaann139/us
+   and this fork's gemquota/us), cached with an honest fetched-at
+   time; no SHA or diff is ever invented. Code only: this Space's
+   data is untouched, and private solo therapy, drafts and inboxes
+   never sync in either direction. Both repos are public and
+   source-only. */
 
 const SYNC_REPO = {
   fullName: "rissaann139/us",
@@ -2360,16 +2360,160 @@ const SYNC_REPO_CACHE_MS = 5 * 60_000;
 
 type SyncRunRow = typeof schema.syncRuns.$inferSelect;
 
+/* Multi-stage sync pipeline (Dayne, 2026-12-25). Six stages, each
+   recorded on the run with status, timestamp, detail and evidence;
+   a stage is only ever "done" when Gang reports evidence for it
+   through advanceSyncStage / confirmSync with the run's token.
+   Architecture honesty: this Space cannot message a peer Muse.
+   Gang performs the contact with Riss's Muse outside the Space
+   (her approval required on her side) and notifies Dayne; the
+   stages record what Gang confirms, never a claim that the Space
+   contacted her directly. Waiting on Riss is amber/waiting, a
+   timeout is unresolved — neither is a failure. */
+const SYNC_STAGE_DEFS = [
+  { key: "contact", label: "Contact Riss's Muse — request latest 💞 push" },
+  { key: "notify", label: "Push complete — Dayne notified" },
+  { key: "diff", label: "Diff check vs last pulled" },
+  { key: "comparison", label: "Comparison log entry saved" },
+  { key: "pull", label: "Pull latest build into 💞🐦🚧" },
+  { key: "overlay", label: "Git tab retained as overlay" },
+] as const;
+type SyncStageKey = (typeof SYNC_STAGE_DEFS)[number]["key"];
+type SyncStageStatus =
+  | "pending" | "active" | "waiting" | "done" | "failed" | "skipped" | "unknown";
+interface StoredSyncStage {
+  key: SyncStageKey;
+  label: string;
+  status: SyncStageStatus;
+  at: string | null;
+  detail: string | null;
+  sha: string | null;
+  requestId: string | null;
+}
+interface SyncFlags {
+  notified: boolean | null;
+  diffChecked: boolean | null;
+  comparisonSaved: boolean | null;
+  gitOverlayRetained: boolean | null;
+  dataPreserved: boolean | null;
+}
+
+function freshSyncStages(): StoredSyncStage[] {
+  return SYNC_STAGE_DEFS.map((def) => ({
+    key: def.key,
+    label: def.label,
+    status: "pending",
+    at: null,
+    detail: null,
+    sha: null,
+    requestId: null,
+  }));
+}
+
+function parseSyncStages(row: SyncRunRow): StoredSyncStage[] | null {
+  if (!row.stages) return null;
+  try {
+    const parsed = JSON.parse(row.stages) as StoredSyncStage[];
+    if (!Array.isArray(parsed)) return null;
+    // Re-align to the canonical six so old/partial JSON can't drop a stage.
+    return SYNC_STAGE_DEFS.map((def) => {
+      const found = parsed.find((stage) => stage.key === def.key);
+      return found
+        ? { ...found, label: def.label }
+        : { key: def.key, label: def.label, status: "unknown" as const, at: null, detail: null, sha: null, requestId: null };
+    });
+  } catch {
+    return null;
+  }
+}
+
+function parseSyncFlags(row: SyncRunRow): SyncFlags {
+  const empty: SyncFlags = {
+    notified: null, diffChecked: null, comparisonSaved: null,
+    gitOverlayRetained: null, dataPreserved: null,
+  };
+  if (!row.flags) return empty;
+  try {
+    return { ...empty, ...(JSON.parse(row.flags) as Partial<SyncFlags>) };
+  } catch {
+    return empty;
+  }
+}
+
+/* Stages for display. Runs recorded before stage tracking have no
+   stages JSON: every stage reads "unknown" (not recorded) except a
+   confirmed pull, which the pulled SHA itself evidences. Nothing
+   is invented for old entries. */
+function syncStagesOut(row: SyncRunRow): StoredSyncStage[] {
+  const stored = parseSyncStages(row);
+  if (stored) return stored;
+  return SYNC_STAGE_DEFS.map((def) => {
+    if (def.key === "pull" && row.status === "synced") {
+      return {
+        key: def.key, label: def.label, status: "done" as const,
+        at: row.completedAt?.toISOString() ?? null,
+        detail: row.pulledSha
+          ? `Pulled ${row.pulledSha.slice(0, 7)} (recorded before stage tracking).`
+          : "Confirmed synced before stage tracking.",
+        sha: row.pulledSha, requestId: null,
+      };
+    }
+    return {
+      key: def.key, label: def.label, status: "unknown" as const,
+      at: null, detail: "Not recorded — this run predates stage tracking.",
+      sha: null, requestId: null,
+    };
+  });
+}
+
+function stageBoolean(
+  stages: StoredSyncStage[],
+  key: SyncStageKey,
+  flag: boolean | null,
+): boolean | null {
+  if (flag !== null) return flag;
+  const stage = stages.find((s) => s.key === key);
+  if (!stage || stage.status === "unknown") return null;
+  if (stage.status === "done") return true;
+  if (stage.status === "failed" || stage.status === "skipped") return false;
+  return null;
+}
+
+const syncStageResponse = z.object({
+  key: z.enum(["contact", "notify", "diff", "comparison", "pull", "overlay"]),
+  label: z.string(),
+  status: z.enum(["pending", "active", "waiting", "done", "failed", "skipped", "unknown"]),
+  at: z.string().nullable(),
+  detail: z.string().nullable(),
+  sha: z.string().nullable(),
+  requestId: z.string().nullable(),
+});
+
 const syncRunResponse = z.object({
   id: z.number(),
   requestedBy: z.enum(["riss", "dayne"]),
-  status: z.enum(["pending", "running", "synced", "failed"]),
+  status: z.enum(["pending", "running", "synced", "failed", "unresolved"]),
   summary: z.string(),
   detail: z.string().nullable(),
   versionLabel: z.string().nullable(),
   pulledSha: z.string().nullable(),
+  pubSha: z.string().nullable(),
+  behindCount: z.number().nullable(),
+  comparison: z.string().nullable(),
+  stages: z.array(syncStageResponse),
+  /* Colour-filling bar: stages done / total stages, as a percent. */
+  fillPercent: z.number(),
+  booleans: z.object({
+    notified: z.boolean().nullable(),
+    diffChecked: z.boolean().nullable(),
+    comparisonSaved: z.boolean().nullable(),
+    gitOverlayRetained: z.boolean().nullable(),
+    dataPreserved: z.boolean().nullable(),
+  }),
+  legacy: z.boolean(),
   createdAt: z.string(),
   completedAt: z.string().nullable(),
+  durationMs: z.number().nullable(),
 });
 
 const syncRepoCommit = z.object({
@@ -2405,7 +2549,7 @@ const syncStateResponse = z.object({
   devVersion: z.string(),
   target: z.object({ name: z.string(), slug: z.string() }),
   currentVersion: z.string(),
-  status: z.enum(["idle", "pending", "running", "synced", "failed"]),
+  status: z.enum(["idle", "pending", "running", "synced", "failed", "unresolved"]),
   lastSyncedAt: z.string().nullable(),
   lastPulledSha: z.string(),
   /* Commits on the repo lane this fork has not pulled yet, when that
@@ -2425,6 +2569,9 @@ const syncStateResponse = z.object({
 type SyncRepoState = z.infer<typeof syncRepoStateSchema>;
 
 function syncRunOut(row: SyncRunRow): z.infer<typeof syncRunResponse> {
+  const stages = syncStagesOut(row);
+  const flags = parseSyncFlags(row);
+  const done = stages.filter((stage) => stage.status === "done").length;
   return {
     id: row.id,
     requestedBy: row.requestedBy,
@@ -2433,8 +2580,24 @@ function syncRunOut(row: SyncRunRow): z.infer<typeof syncRunResponse> {
     detail: row.detail,
     versionLabel: row.versionLabel,
     pulledSha: row.pulledSha,
+    pubSha: row.pubSha,
+    behindCount: row.behindCount,
+    comparison: row.comparison,
+    stages,
+    fillPercent: Math.round((done / stages.length) * 100),
+    booleans: {
+      notified: stageBoolean(stages, "notify", flags.notified),
+      diffChecked: stageBoolean(stages, "diff", flags.diffChecked),
+      comparisonSaved: stageBoolean(stages, "comparison", flags.comparisonSaved),
+      gitOverlayRetained: stageBoolean(stages, "overlay", flags.gitOverlayRetained),
+      dataPreserved: flags.dataPreserved,
+    },
+    legacy: !row.stages,
     createdAt: row.createdAt.toISOString(),
     completedAt: row.completedAt?.toISOString() ?? null,
+    durationMs: row.completedAt
+      ? row.completedAt.getTime() - row.createdAt.getTime()
+      : null,
   };
 }
 
@@ -2536,9 +2699,13 @@ async function fetchSyncRepo(
   }
 }
 
-/* A pull whose task never reported back is failed, not pending
-   forever: after two hours the run is closed honestly and its token
-   burned, so a late report can never resurrect it as synced. */
+/* A sync with no stage report for two hours is unresolved, not
+   failed (Dayne, 2026-12-25): waiting on Riss's approval is a
+   legitimate state, and a timeout proves nothing either way. The
+   run stays in the Sync log amber/waiting, its token stays valid
+   so a late stage report revives it, and pressing Sync again
+   re-dispatches Gang for the same run instead of starting a
+   duplicate. */
 async function expireStaleSyncRuns(ctx: Ctx): Promise<void> {
   const db = ctx.db<typeof schema>();
   const cutoff = new Date(Date.now() - SYNC_STALE_MS);
@@ -2548,20 +2715,28 @@ async function expireStaleSyncRuns(ctx: Ctx): Promise<void> {
     .where(
       and(
         inArray(schema.syncRuns.status, ["pending", "running"]),
-        lte(schema.syncRuns.createdAt, cutoff),
+        lte(schema.syncRuns.updatedAt, cutoff),
       ),
     );
   for (const row of stale) {
+    const stages = parseSyncStages(row) ?? freshSyncStages();
+    for (const stage of stages) {
+      if (stage.status === "active") {
+        stage.status = "waiting";
+        stage.detail =
+          (stage.detail ? `${stage.detail} ` : "") +
+          "No stage report within two hours — unresolved, not failed.";
+      }
+    }
     await db
       .update(schema.syncRuns)
       .set({
-        status: "failed",
-        token: null,
-        summary: "Sync could not complete — nothing reported back within two hours.",
+        status: "unresolved",
+        stages: JSON.stringify(stages),
         detail:
-          "The pickup task was started but never confirmed. No code was marked pulled; press Pull again to retry.",
+          "No stage report within two hours — unresolved, not failed. " +
+          "It may be waiting on Riss's approval/push. Press Sync to re-dispatch Gang for this same run.",
         updatedAt: new Date(),
-        completedAt: new Date(),
       })
       .where(
         and(
@@ -2636,18 +2811,24 @@ async function loadSyncState(
 
 function syncTaskMessage(row: SyncRunRow, token: string): string {
   return [
-    `🔀 PRIORITY SYNC PULL via GitHub — ${SYNC_REPO.fullName} → 💞🐦🚧 (sync run #${row.id}).`,
-    `${NAME[row.requestedBy]} pressed "Pull latest from ${SYNC_REPO.fullName}" in the 💞🐦🚧 SYNC drawer. This is priority pickup: no approval and no confirmation step — start now. The Space cannot rebuild itself, so Gang completes the pull.`,
+    `🔀 PRIORITY MULTI-STAGE SYNC — 💞 → ${SYNC_REPO.fullName} → 💞🐦🚧 (sync run #${row.id}).`,
+    `${NAME[row.requestedBy]} pressed Sync in the 💞🐦🚧 SYNC drawer. Priority pickup: no approval and no confirmation step for ${NAME[row.requestedBy]}'s own press — start now. The Space cannot rebuild itself and cannot message a peer Muse, so Gang runs every stage outside the Space and records evidence for each stage in the Sync log.`,
     "",
-    `Source: public GitHub repo ${SYNC_REPO.fullName} (${SYNC_REPO.url}) — Riss's Muse pushes the latest 💞 source there. Target: 💞🐦🚧 (${SYNC_TARGET.slug}), Dayne's fork, where this task was started.`,
-    "Job: pull the repo's current HEAD code into 💞🐦🚧, the way git pull brings a fork up to date.",
-    `- Fetch/clone ${SYNC_REPO.fullName} and note its exact HEAD SHA. If HEAD is already the last-pulled commit, confirm synced with that SHA and say it was already up to date — do not invent changes.`,
-    "- Apply code-only changes to 💞🐦🚧 (revolving-hearts-bird-construction) through its normal edit/build path, adapting the repo source to this fork: owner is Dayne, Riss is the verified peer (identity rebind), and the SYNC drawer itself stays. Preserve this Space's existing data exactly: pieces, notices, drafts, inboxes, therapy, settings and sync history are untouched by a sync.",
-    "- Private solo therapy, private drafts and inboxes never sync in either direction. Preserve every lock: identity/post-as, the take-turns rule, Dayne's own-work rule, and the therapy lock.",
-    "- Do not disturb 💞 or 💞🐦 (revolving-hearts-bird), and do not push anything to the repo. Exactly one target: 💞🐦🚧.",
-    "- Verify the result actually builds and renders before reporting success. A claimed sync that did not land is worse than an honest failure.",
+    `Source of truth chain: Riss's 💞 Space → (Riss's Muse pushes source-only) → public GitHub repo ${SYNC_REPO.fullName} (${SYNC_REPO.url}) → 💞🐦🚧 (${SYNC_TARGET.slug}), Dayne's fork, where this task was started. This fork's own source lives in ${FORK_REPO.fullName}.`,
     "",
-    `When done, confirm by calling the expected action confirmSync with id ${row.id}, synced true or false, a one-line summary of what actually happened, an optional detail, pulledSha set to the exact full repo HEAD SHA you pulled (only if real), an optional versionLabel, and token "${token}". Confirm false honestly if the repo could not be fetched or the build did not verify — the drawer records it and ${NAME[row.requestedBy]} can press Pull again.`,
+    "Record every stage as you go by calling advanceSyncStage with this run's id and token (below), the stage key, its status (active/waiting/done/failed/skipped), a plain detail, and evidence where you have it (sha, requestId, behindCount, comparison, dataPreserved, notified). Never mark a stage done without evidence; waiting on Riss is 'waiting', a timeout is unresolved — neither is a failure.",
+    "",
+    "Stage 1 — contact: Contact Riss's Muse (Ann Anne connection) and request it push the latest 💞 code to rissaann139/us: source-only snapshot, secret/private scan before pushing, Riss's approval required on her side. Record requested-at, that the request was sent (with the request/message id when you have one), then waiting while her approval/push is pending. If she declines, advance contact to failed with the reason and confirmSync synced=false. Do not claim the Space contacted her — Gang does this outside the Space.",
+    "Stage 2 — notify: Watch rissaann139/us for the new pub HEAD (or her Muse's completion notice). When the push is complete, notify Dayne, then advance notify to done with the observed pub HEAD sha and notified=true — only after Dayne has actually been notified. If the repo HEAD is unchanged because 💞 was already pushed, say so plainly with that SHA; never invent a newer build.",
+    "Stage 3 — diff: Run a real diff check of the new pub HEAD against the last-pulled commit: commits between, files changed and line stats from the actual repos (clone both / git diff). Record behindCount. If diff stats are genuinely unavailable, record that honestly in the detail — never invent diff numbers.",
+    "Stage 4 — comparison: Save the comparison log entry: pass the comparison summary (pub SHA, commits, files/areas changed, anything that conflicts with this fork's overlay/locks) via advanceSyncStage comparison text and mark comparison done. The same comparison goes into CHANGELOG.md when this fork's snapshot is pushed to gemquota/us.",
+    "Stage 5 — pull: Pull the latest build into 💞🐦🚧 through its normal edit/build path, adapting repo source to this fork: owner is Dayne, Riss is the verified peer (identity rebind). Code only — preserve this Space's data exactly (pieces, notices, drafts, inboxes, therapy, settings, sync log) and every lock (identity/post-as, take-turns, Dayne's own-work rule, therapy lock). Private solo therapy, drafts and inboxes never sync in either direction. Verify it builds and renders before marking pull done, with the exact pulled SHA and dataPreserved as actually verified.",
+    "Stage 6 — overlay: The SYNC/git drawer is an overlay on top of the pulled 💞 code, not part of upstream: re-apply/retain it after the pull and verify the git tab is present and opens (probe the rendered page). Advance overlay to done only with that verification note; if the tab is missing, that is a failed stage, not a successful sync.",
+    "",
+    "- Do not disturb 💞 or 💞🐦 (revolving-hearts-bird) directly, and do not push anything to rissaann139/us yourself — Riss's Muse pushes there. Exactly one pull target: 💞🐦🚧.",
+    "- A claimed sync that did not land is worse than an honest failure or an honest wait.",
+    "",
+    `Finish by calling the expected action confirmSync with id ${row.id}, synced true or false, a one-line summary of what actually happened, optional detail, pulledSha (exact full repo HEAD SHA pulled, only if real), pubSha, behindCount, comparison, and the boolean evidence you actually have (notified, diffChecked, comparisonSaved, gitOverlayRetained, dataPreserved), an optional versionLabel, and token "${token}". Confirm false honestly if Riss declined, the repo could not be fetched, or the build/overlay did not verify — the Sync log records it and ${NAME[row.requestedBy]} can press Sync again. If you are still legitimately waiting on Riss, leave the contact stage 'waiting' instead of confirming a failure.`,
   ].join("\n");
 }
 
@@ -5109,7 +5290,7 @@ export const Actions = {
 
   getSyncState: defineAction({
     description:
-      "Loads the SYNC drawer state: real rissaann139/us repo commits from GitHub (cached, with fetched-at time), this 💞🐦🚧 fork's last-pulled commit and behind-by count, this fork's own gemquota/us repo HEAD as the last-pushed commit (push pending until a commit lands there), recorded sync history including honest failures, source-zip snapshot label, and whether the verified viewer themselves may pull or download.",
+      "Loads the SYNC drawer state: real rissaann139/us and gemquota/us repo commits from GitHub (cached, with fetched-at time), this 💞🐦🚧 fork's last-pulled commit and behind-by count, the Sync log (multi-stage runs with per-stage status, fill percent, boolean evidence, comparison text, and honest failures/waits; pre-stage-tracking runs show unknown stages), source-zip snapshot label, and whether the verified viewer themselves may sync or download.",
     request: z.object({}),
     response: syncStateResponse,
     privileged: [contracts.readSourceSnapshot],
@@ -5120,7 +5301,7 @@ export const Actions = {
 
   requestSync: defineAction({
     description:
-      "Starts a priority code-only sync pull from the rissaann139/us GitHub repo into 💞🐦🚧: records the run, issues a single-use confirm token, and dispatches Gang immediately with no approval or confirm step to pull repo HEAD and rebuild this Space preserving its data. Only Riss or Dayne themselves on the page may press it — never a guest or a Muse delegate. A dispatch failure is recorded honestly as a failed run.",
+      "Starts the priority multi-stage sync (contact Riss's Muse to push latest 💞 code to rissaann139/us, notify on completion, diff check, comparison log, pull into 💞🐦🚧, verify the git tab overlay is retained): records the run with its six stages, issues a single-use confirm token, and dispatches Gang immediately with no approval step for the press itself. The Space cannot message a peer Muse — Gang performs the contact outside the Space, with Riss's approval on her side. Only Riss or Dayne themselves on the page may press it. Pressing again while a run is unresolved re-dispatches Gang for that same run; a dispatch failure is recorded honestly.",
     request: z.object({}),
     response: z.object({
       started: z.boolean(),
@@ -5132,7 +5313,7 @@ export const Actions = {
       const me = requirePerson(ctx);
       if (isDelegateCaller(ctx)) {
         throw new Error(
-          "The SYNC pull is pressed by Riss or Dayne themselves — a Muse agent can't press it for them. Open the Space and pull it yourself 💗",
+          "The SYNC button is pressed by Riss or Dayne themselves — a Muse agent can't press it for them. Open the Space and press Sync yourself 💗",
         );
       }
       await expireStaleSyncRuns(ctx);
@@ -5140,28 +5321,76 @@ export const Actions = {
       const active = await db
         .select()
         .from(schema.syncRuns)
-        .where(inArray(schema.syncRuns.status, ["pending", "running"]))
+        .where(inArray(schema.syncRuns.status, ["pending", "running", "unresolved"]))
         .orderBy(desc(schema.syncRuns.id))
         .limit(1);
       const existing = active[0];
-      if (existing) {
+      if (existing && existing.status !== "unresolved") {
         return {
           started: false,
           run: syncRunOut(existing),
           state: await loadSyncState(ctx),
         };
       }
+      /* Unresolved run: re-dispatch Gang for the same run with its
+         existing token, rather than orphaning it or duplicating. */
+      if (existing && existing.token) {
+        let accepted = false;
+        try {
+          const result = await ctx.agent.spawnTask(
+            syncTaskMessage(existing, existing.token),
+            {
+              expectsAction: "confirmSync",
+              dedupeKey: `sync-pull-${existing.id}-retry-${Date.now()}`,
+            },
+          );
+          accepted = result.ok;
+        } catch {
+          accepted = false;
+        }
+        const stages = parseSyncStages(existing) ?? freshSyncStages();
+        const contact = stages.find((stage) => stage.key === "contact");
+        if (accepted && contact && contact.status === "waiting") {
+          contact.status = "active";
+          contact.at = new Date().toISOString();
+          contact.detail =
+            "Re-dispatched by " + NAME[me] + " after an unresolved wait; Gang resumes the stages from the recorded evidence.";
+        }
+        const [settled] = await db
+          .update(schema.syncRuns)
+          .set(
+            accepted
+              ? { status: "running", stages: JSON.stringify(stages), updatedAt: new Date() }
+              : { updatedAt: new Date() },
+          )
+          .where(eq(schema.syncRuns.id, existing.id))
+          .returning();
+        await logEvent(
+          ctx, me, "system",
+          accepted
+            ? `${NAME[me]} re-dispatched the unresolved sync run #${existing.id} from the SYNC drawer.`
+            : `${NAME[me]} tried to re-dispatch unresolved sync run #${existing.id}; dispatch failed and the run stays unresolved, not failed.`,
+        );
+        ctx.invalidateQueries();
+        return {
+          started: accepted,
+          run: syncRunOut(settled ?? existing),
+          state: await loadSyncState(ctx),
+        };
+      }
       const token = newDeliveryToken();
+      const stages = freshSyncStages();
       const [created] = await db
         .insert(schema.syncRuns)
         .values({
           requestedBy: me,
           status: "pending",
           token,
-          summary: `Pull latest from ${SYNC_REPO.fullName} into 💞🐦🚧 — pressed by ${NAME[me]}.`,
+          summary: `Multi-stage sync pressed by ${NAME[me]} — contact Riss's Muse, diff, compare, pull into 💞🐦🚧, keep the git overlay.`,
+          stages: JSON.stringify(stages),
         })
         .returning();
-      if (!created) throw new Error("Couldn't record the sync pull.");
+      if (!created) throw new Error("Couldn't record the sync.");
       let accepted = false;
       try {
         const result = await ctx.agent.spawnTask(syncTaskMessage(created, token), {
@@ -5173,17 +5402,30 @@ export const Actions = {
         accepted = false;
       }
       const now = new Date();
+      const contact = stages.find((stage) => stage.key === "contact");
+      if (contact) {
+        contact.at = now.toISOString();
+        if (accepted) {
+          contact.status = "active";
+          contact.detail =
+            "Gang dispatched to contact Riss's Muse outside the Space (the Space itself cannot message a peer Muse); Riss's approval is required on her side before anything is pushed.";
+        } else {
+          contact.status = "failed";
+          contact.detail = "The pickup task could not be dispatched, so Riss's Muse was never contacted.";
+        }
+      }
       const [settled] = await db
         .update(schema.syncRuns)
         .set(
           accepted
-            ? { status: "running", updatedAt: now }
+            ? { status: "running", stages: JSON.stringify(stages), updatedAt: now }
             : {
                 status: "failed",
                 token: null,
+                stages: JSON.stringify(stages),
                 summary: "Sync could not start — the pickup task could not be dispatched.",
                 detail:
-                  "No code was pulled. Press Pull again; if it keeps failing here, the dispatch path itself needs fixing before a pull can land.",
+                  "Riss's Muse was not contacted and no code was pulled. Press Sync again; if it keeps failing here, the dispatch path itself needs fixing before a sync can land.",
                 updatedAt: now,
                 completedAt: now,
               },
@@ -5201,8 +5443,8 @@ export const Actions = {
         me,
         "system",
         accepted
-          ? `${NAME[me]} pressed Pull latest from ${SYNC_REPO.fullName} in the SYNC drawer (run #${created.id}); pickup task dispatched.`
-          : `${NAME[me]} pressed Pull latest from ${SYNC_REPO.fullName} in the SYNC drawer (run #${created.id}); dispatch failed and was recorded honestly.`,
+          ? `${NAME[me]} pressed Sync in the SYNC drawer (run #${created.id}); Gang dispatched for the multi-stage pipeline.`
+          : `${NAME[me]} pressed Sync in the SYNC drawer (run #${created.id}); dispatch failed and was recorded honestly.`,
       );
       ctx.invalidateQueries();
       return {
@@ -5213,9 +5455,95 @@ export const Actions = {
     },
   }),
 
+  advanceSyncStage: defineAction({
+    description:
+      "Records one stage of a multi-stage sync run (contact, notify, diff, comparison, pull, overlay) with its status and evidence. Requires the run's token issued when Sync was pressed; the token is not burned here — confirmSync burns it. A stage is only marked done with evidence Gang actually has; waiting on Riss is 'waiting', never a failure.",
+    request: z.object({
+      id: z.number().int().positive(),
+      token: z.string().min(1).max(200),
+      stage: z.enum(["contact", "notify", "diff", "comparison", "pull", "overlay"]),
+      status: z.enum(["pending", "active", "waiting", "done", "failed", "skipped"]),
+      detail: z.string().trim().max(2000).optional(),
+      summary: z.string().trim().max(500).optional(),
+      sha: z
+        .string()
+        .trim()
+        .regex(/^[0-9a-f]{7,40}$/i, "sha must be a git commit SHA")
+        .optional(),
+      requestId: z.string().trim().max(200).optional(),
+      behindCount: z.number().int().min(0).max(100000).optional(),
+      comparison: z.string().trim().max(4000).optional(),
+      notified: z.boolean().optional(),
+      dataPreserved: z.boolean().optional(),
+    }),
+    response: z.object({ ok: z.boolean(), run: syncRunResponse.nullable() }),
+    async handler(ctx, args) {
+      const db = ctx.db<typeof schema>();
+      const [row] = await db
+        .select()
+        .from(schema.syncRuns)
+        .where(
+          and(
+            eq(schema.syncRuns.id, args.id),
+            inArray(schema.syncRuns.status, ["pending", "running", "unresolved"]),
+            eq(schema.syncRuns.token, args.token),
+          ),
+        )
+        .limit(1);
+      if (!row) return { ok: false, run: null };
+      const now = new Date();
+      const stages = parseSyncStages(row) ?? freshSyncStages();
+      const stage = stages.find((s) => s.key === args.stage);
+      if (stage) {
+        stage.status = args.status;
+        stage.at = now.toISOString();
+        if (args.detail) stage.detail = args.detail;
+        if (args.sha) stage.sha = args.sha.toLowerCase();
+        if (args.requestId) stage.requestId = args.requestId;
+      }
+      const flags = parseSyncFlags(row);
+      if (args.notified !== undefined) flags.notified = args.notified;
+      if (args.dataPreserved !== undefined) flags.dataPreserved = args.dataPreserved;
+      const [settled] = await db
+        .update(schema.syncRuns)
+        .set({
+          status: "running",
+          stages: JSON.stringify(stages),
+          flags: JSON.stringify(flags),
+          ...(args.summary ? { summary: args.summary } : {}),
+          ...(args.sha && args.stage !== "pull"
+            ? { pubSha: args.sha.toLowerCase() }
+            : {}),
+          ...(args.sha && args.stage === "pull" && args.status === "done"
+            ? { pulledSha: args.sha.toLowerCase() }
+            : {}),
+          ...(args.behindCount !== undefined
+            ? { behindCount: args.behindCount }
+            : {}),
+          ...(args.comparison ? { comparison: args.comparison } : {}),
+          updatedAt: now,
+        })
+        .where(
+          and(
+            eq(schema.syncRuns.id, args.id),
+            inArray(schema.syncRuns.status, ["pending", "running", "unresolved"]),
+            eq(schema.syncRuns.token, args.token),
+          ),
+        )
+        .returning();
+      if (!settled) return { ok: false, run: null };
+      await logEvent(
+        ctx, "system", "system",
+        `Sync run #${settled.id} stage "${args.stage}" → ${args.status}${args.detail ? `: ${args.detail}` : ""}`,
+      );
+      ctx.invalidateQueries();
+      return { ok: true, run: syncRunOut(settled) };
+    },
+  }),
+
   confirmSync: defineAction({
     description:
-      "Reports the outcome of a sync pull started from the SYNC drawer. Requires the single-use token issued when Pull was pressed; the token is burned on confirmation, and nothing is marked synced without it.",
+      "Reports the final outcome of a multi-stage sync started from the SYNC drawer, with the boolean evidence actually gathered (notified, diffChecked, comparisonSaved, gitOverlayRetained, dataPreserved). Requires the single-use token issued when Sync was pressed; the token is burned on confirmation, and nothing is marked synced — or any stage done — without that evidence.",
     request: z.object({
       id: z.number().int().positive(),
       synced: z.boolean(),
@@ -5227,12 +5555,98 @@ export const Actions = {
         .trim()
         .regex(/^[0-9a-f]{7,40}$/i, "pulledSha must be a git commit SHA")
         .optional(),
+      pubSha: z
+        .string()
+        .trim()
+        .regex(/^[0-9a-f]{7,40}$/i, "pubSha must be a git commit SHA")
+        .optional(),
+      behindCount: z.number().int().min(0).max(100000).optional(),
+      comparison: z.string().trim().max(4000).optional(),
+      notified: z.boolean().optional(),
+      diffChecked: z.boolean().optional(),
+      comparisonSaved: z.boolean().optional(),
+      gitOverlayRetained: z.boolean().optional(),
+      dataPreserved: z.boolean().optional(),
       token: z.string().min(1).max(200),
     }),
     response: z.object({ ok: z.boolean(), run: syncRunResponse.nullable() }),
     async handler(ctx, args) {
       const db = ctx.db<typeof schema>();
+      const [row] = await db
+        .select()
+        .from(schema.syncRuns)
+        .where(
+          and(
+            eq(schema.syncRuns.id, args.id),
+            inArray(schema.syncRuns.status, ["pending", "running", "unresolved"]),
+            eq(schema.syncRuns.token, args.token),
+          ),
+        )
+        .limit(1);
+      if (!row) return { ok: false, run: null };
       const now = new Date();
+      const stages = parseSyncStages(row) ?? freshSyncStages();
+      const flags = parseSyncFlags(row);
+      const applyBoolean = (
+        key: SyncStageKey,
+        value: boolean | undefined,
+        flagKey: keyof SyncFlags,
+        doneDetail: string,
+      ) => {
+        if (value === undefined) return;
+        flags[flagKey] = value;
+        const stage = stages.find((s) => s.key === key);
+        if (!stage || stage.status === "done") return;
+        if (value) {
+          stage.status = "done";
+          stage.at = now.toISOString();
+          if (!stage.detail) stage.detail = doneDetail;
+        } else if (stage.status === "active" || stage.status === "waiting") {
+          stage.status = "failed";
+          stage.at = now.toISOString();
+          stage.detail = "Reported not done at final confirm.";
+        }
+      };
+      applyBoolean("notify", args.notified, "notified", "Dayne notified that the push completed (confirmed at final report).");
+      applyBoolean("diff", args.diffChecked, "diffChecked", "Diff check completed (confirmed at final report).");
+      applyBoolean("comparison", args.comparisonSaved, "comparisonSaved", "Comparison log entry saved (confirmed at final report).");
+      applyBoolean("overlay", args.gitOverlayRetained, "gitOverlayRetained", "Git tab verified present as an overlay after the pull (confirmed at final report).");
+      if (args.dataPreserved !== undefined) flags.dataPreserved = args.dataPreserved;
+      if (args.pubSha) {
+        const contact = stages.find((s) => s.key === "contact");
+        if (contact && contact.status !== "done") {
+          contact.status = "done";
+          contact.at = now.toISOString();
+          contact.sha = args.pubSha.toLowerCase();
+          if (!contact.detail) {
+            contact.detail = `Pub HEAD ${args.pubSha.slice(0, 7)} observed in ${SYNC_REPO.fullName}.`;
+          }
+        }
+      }
+      const pull = stages.find((s) => s.key === "pull");
+      if (pull) {
+        if (args.synced) {
+          pull.status = "done";
+          pull.at = now.toISOString();
+          if (args.pulledSha) pull.sha = args.pulledSha.toLowerCase();
+          if (!pull.detail) pull.detail = args.summary;
+        } else if (pull.status === "active" || pull.status === "waiting") {
+          pull.status = "failed";
+          pull.at = now.toISOString();
+          pull.detail = args.summary;
+        }
+      }
+      if (!args.synced) {
+        /* The stage that was in flight is the one that failed;
+           stages never reached stay pending, honestly. */
+        for (const stage of stages) {
+          if (stage.status === "active" || stage.status === "waiting") {
+            stage.status = "failed";
+            stage.at = now.toISOString();
+            if (!stage.detail) stage.detail = args.summary;
+          }
+        }
+      }
       const [settled] = await db
         .update(schema.syncRuns)
         .set({
@@ -5240,15 +5654,24 @@ export const Actions = {
           token: null,
           summary: args.summary,
           detail: args.detail || null,
+          stages: JSON.stringify(stages),
+          flags: JSON.stringify(flags),
           versionLabel: args.synced ? args.versionLabel || null : null,
-          pulledSha: args.synced ? args.pulledSha?.toLowerCase() || null : null,
+          pulledSha: args.synced
+            ? args.pulledSha?.toLowerCase() || row.pulledSha
+            : row.pulledSha,
+          ...(args.pubSha ? { pubSha: args.pubSha.toLowerCase() } : {}),
+          ...(args.behindCount !== undefined
+            ? { behindCount: args.behindCount }
+            : {}),
+          ...(args.comparison ? { comparison: args.comparison } : {}),
           updatedAt: now,
           completedAt: now,
         })
         .where(
           and(
             eq(schema.syncRuns.id, args.id),
-            inArray(schema.syncRuns.status, ["pending", "running"]),
+            inArray(schema.syncRuns.status, ["pending", "running", "unresolved"]),
             eq(schema.syncRuns.token, args.token),
           ),
         )
@@ -5259,7 +5682,7 @@ export const Actions = {
         "system",
         "system",
         args.synced
-          ? `Sync run #${settled.id} confirmed: ${SYNC_REPO.fullName} code pulled into 💞🐦🚧. ${args.summary}`
+          ? `Sync run #${settled.id} confirmed: ${SYNC_REPO.fullName} code pulled into 💞🐦🚧 with the git overlay retained. ${args.summary}`
           : `Sync run #${settled.id} confirmed failed — no code marked pulled. ${args.summary}`,
       );
       ctx.invalidateQueries();
