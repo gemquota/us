@@ -22,6 +22,30 @@ snapshot of the lines ages by a commit.
 
 ## vD:0.1.0-1 — 25-12-2026 · dev 🐦
 
+- Branch display fix + module info behind faint ⓘ + equivalent
+  app scale (Dayne, 25-12-2026): the branch navigator's lane
+  headers stacked centred at phone width and each row's dot+label
+  was centred in its half, so dots sat off the lane lines and
+  SHA/marker text crossed them, and the fork lane showed no fork
+  commits or HEAD. Now two real lanes side by side — 💞 pub
+  (rissaann139/us main, HEAD + last-pulled marked) and 🐦 dev
+  (gemquota/us main, HEAD marked) — nodes on their lane lines,
+  compact rows (hash, dd/MM-hh:mm, one-line message), a dashed
+  sync connector stating the honest behind count, full lists in
+  the 💞/🐦 commits tabs. The ℹ️ on the version lines is now a
+  drawn info icon (the emoji rendered as a boxed glyph on the
+  moto g57). All explanatory / honest-limits text in the drawer
+  modules (Branches & history, multi-stage sync, Sync log,
+  Source zip) is hidden by default behind a little faint ⓘ in
+  each module header; tap toggles that module's info panel —
+  nothing previously visible was dropped, it moved into the
+  panels. When the drawer opens, the app UI takes the remaining
+  width beside it and scales by the equivalent factor
+  (remaining / viewport, transform origin top-left, height
+  compensated) so its spacing shrinks proportionally instead of
+  reflowing; closed, scale is 1. No cap on how small the scale
+  gets.
+
 - SYNC drawer redesign (Dayne, 25-12-2026): ℹ️ exactly one space
   after the date on the pub/dev lines; all three version lines
   +1pt (12px phone / 13px desktop, drawer re-fits the longest

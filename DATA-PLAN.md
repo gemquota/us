@@ -244,3 +244,26 @@
   sync pipeline, combined history module", fresh HEAD check
   first (3691412 expected), scan clean, fresh list_commits
   after. Ledger act_1fe9cfc1a4fc0a9b.
+
+## Branch fix, faint-ⓘ module info, equivalent app scale (2026-12-25 21:56)
+- Dayne (moto g57 screenshot lead evidence): branches not displaying
+  correctly; hide info text behind a faint i-in-a-circle per module;
+  when drawer opens and app width reduces, scale app UI by the
+  equivalent factor. Defect named: lane headers stacked centred at
+  phone width, row dots centred in their half sat off the lane
+  lines with SHA/"is here" text crossing them, fork lane showed no
+  fork commits/HEAD; on device also dates wrapping mid-string,
+  tall wrapped messages, ℹ️ boxed glyph. Fix: two real lanes
+  (pub rissaann139/us main @36a0c57 HEAD+last-pulled, dev
+  gemquota/us main live HEAD), nodes on lane lines, compact rows,
+  dashed sync connector with honest behind count (0), lucide Info
+  icon on version lines. Info/honest-limits text moved behind
+  faint ⓘ toggles per module (Branches & history, sync, Sync log,
+  Source zip), hidden by default, nothing dropped. App scale =
+  remaining/viewport from measured drawer px, transform top-left,
+  height compensated, no scale cap; drawer ~45% / app ~55% on
+  Dayne's device (scale ~0.55 there), probe numbers reported from
+  actual layout measurement. Source-only snapshot pushed to
+  gemquota/us main, commit "Fix branch display, module info behind
+  faint info icon", fresh HEAD check first (72cce8b expected),
+  scan clean, fresh list_commits after. Ledger act_8b7be56533a6f87d.

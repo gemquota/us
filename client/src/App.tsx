@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { SafeAreaTopScrim, useSpaceViewer } from "@hatch/space-sdk/client";
 import { actionFields } from "@hatch/space-sdk/fields" with { type: "macro" };
@@ -10478,7 +10478,9 @@ function SyncVersionLines({
         className={linkClass}
         aria-label={infoLabel}
       >
-        ℹ️
+        {/* Lucide info icon, not the ℹ️ emoji — that rendered as a
+            boxed glyph on Dayne's moto g57 (2026-12-25). */}
+        <Info size={12} aria-hidden="true" className="inline-block align-[-1px]" />
       </a>
     </p>
   );
@@ -10846,7 +10848,186 @@ function SyncCommitList({
   );
 }
 
-function SyncDrawer() {
+
+/* Faint ⓘ for a drawer module (Dayne, 2026-12-25): the module's
+   explanatory / honest-limits text is hidden by default and lives
+   behind this little low-opacity i-in-a-circle in the module
+   header. Tap toggles the panel inside the module; tap again
+   dismisses. Nothing that used to be visible is lost — it moved
+   into these panels. */
+function SyncInfoButton({
+  label,
+  open,
+  onToggle,
+}: {
+  label: string;
+  open: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={`About ${label}`}
+      aria-expanded={open}
+      title={`About ${label}`}
+      onClick={onToggle}
+      className="shrink-0 rounded-full p-1 text-[var(--dim)] opacity-40 transition-opacity hover:opacity-90 focus-visible:opacity-90"
+      style={open ? { opacity: 0.9, color: "#ffb066" } : undefined}
+    >
+      <Info size={15} aria-hidden="true" />
+    </button>
+  );
+}
+
+function SyncInfoPanel({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="panel-in mt-2.5 space-y-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface-2)] p-2.5 text-xs leading-relaxed text-[var(--dim)]">
+      {children}
+    </div>
+  );
+}
+
+/* Branch lanes (fixed 2026-12-25): the old navigator stacked its
+   lane headers centred at phone width and centred each row's
+   dot+label in its half, so the dots sat off the lane lines and
+   the SHA / "is here" text crossed them; the fork lane also showed
+   no fork commits or HEAD at all. Now two real lanes side by side
+   — 💞 pub (rissaann139/us main) and 🐦 dev (gemquota/us main) —
+   each with its own vertical line through the centre of its
+   nodes, HEAD marked on the top node of each lane, the
+   last-pulled commit marked on the pub lane, and a dashed sync
+   connector underneath stating the honest behind count. Real
+   commits only; at most six per lane here, the full lists are in
+   the 💞/🐦 commits tabs. */
+function SyncBranchLane({
+  title,
+  repo,
+  color,
+  markSha,
+  markLabel,
+  onShowAll,
+  showAllLabel,
+}: {
+  title: string;
+  repo: SyncState["repo"];
+  color: string;
+  markSha: string | null;
+  markLabel: string;
+  onShowAll: () => void;
+  showAllLabel: string;
+}) {
+  const shown = repo.commits.slice(0, 5);
+  const older = repo.commits.length - shown.length;
+  return (
+    <div className="min-w-0">
+      <p className="text-xs font-bold" style={{ color }}>
+        {title}
+      </p>
+      <p className="truncate text-[11px] text-[var(--dim)]">
+        <a
+          href={repo.url}
+          target="_blank"
+          rel="noreferrer"
+          className="underline decoration-dotted underline-offset-2"
+        >
+          {repo.fullName}
+        </a>{" "}
+        · {repo.defaultBranch ?? "branch unknown"}
+      </p>
+      {shown.length === 0 ? (
+        <p className="mt-2 text-[11px] leading-relaxed text-[var(--dim)]">
+          {repo.error
+            ? "Commits unavailable — fetch didn't land."
+            : "No commits yet — push pending."}
+        </p>
+      ) : (
+        <ol className="relative mt-2 space-y-2.5">
+          {/* Lane line through the node centres (nodes are 11px,
+              left-aligned, so the centre is 5.5px). */}
+          <span
+            aria-hidden="true"
+            className="absolute bottom-1.5 left-[5px] top-1.5 w-0.5 -translate-x-1/2 rounded"
+            style={{ background: color, opacity: 0.55 }}
+          />
+          {shown.map((commit, index) => {
+            const isHead = repo.headSha !== null && commit.sha === repo.headSha;
+            const isMarked =
+              markSha !== null &&
+              (commit.sha === markSha || commit.sha.startsWith(markSha));
+            return (
+              <li key={commit.sha} className="relative flex items-start gap-2">
+                <span
+                  aria-hidden="true"
+                  className="relative z-10 mt-0.5 h-[11px] w-[11px] shrink-0 rounded-full border-2"
+                  style={{
+                    borderColor: color,
+                    background: isHead || isMarked ? color : "var(--bg)",
+                  }}
+                />
+                <span className="min-w-0 text-[11px] leading-snug">
+                  <a
+                    href={commit.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="whitespace-nowrap font-mono font-bold underline decoration-dotted underline-offset-2"
+                    aria-label={`Commit ${commit.shortSha}: ${commit.message}`}
+                  >
+                    {commit.shortSha}
+                  </a>
+                  <span className="block whitespace-nowrap font-mono text-[10px] text-[var(--dim)]">
+                    {syncStamp(commit.committedAt || null)}
+                  </span>
+                  {(isHead || isMarked) && (
+                    <span className="mt-0.5 flex flex-wrap gap-1">
+                      {isHead && (
+                        <span
+                          className="rounded-full border px-1.5 py-px text-[9px] font-bold"
+                          style={{ borderColor: color, color }}
+                        >
+                          HEAD
+                        </span>
+                      )}
+                      {isMarked && (
+                        <span className="rounded-full border border-[#ff8a00] px-1.5 py-px text-[9px] font-bold text-[#ffb066]">
+                          {markLabel}
+                        </span>
+                      )}
+                    </span>
+                  )}
+                  <span className="mt-0.5 block truncate text-[var(--dim)]">
+                    {commit.message}
+                  </span>
+                  {index === 0 && isHead && repo.headMessage && (
+                    <span className="sr-only">HEAD: {repo.headMessage}</span>
+                  )}
+                </span>
+              </li>
+            );
+          })}
+        </ol>
+      )}
+      {older > 0 && (
+        <button
+          type="button"
+          onClick={onShowAll}
+          className="mt-2 block truncate whitespace-nowrap text-[11px] font-bold text-[var(--dim)] underline decoration-dotted underline-offset-2"
+        >
+          +{older} older — {showAllLabel}
+        </button>
+      )}
+    </div>
+  );
+}
+
+function SyncDrawer({
+  onLayoutChange,
+}: {
+  onLayoutChange: (layout: {
+    drawerPx: number;
+    viewportPx: number;
+    scale: number;
+  }) => void;
+}) {
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
   // Width the version-lines box measured for itself (longest line +
@@ -10859,19 +11040,36 @@ function SyncDrawer() {
       ? `min(${linesWidth + 14}px, 90vw)`
       : "min(320px, 90vw)";
 
-  // While open, publish the drawer width so the app compacts into
-  // the remaining width and recentres there (root padding-left in
-  // App reads --sync-drawer-w); closed, the app takes it all back.
+  // While open, publish the drawer's actual measured pixel width
+  // (content-sized lines + padding/border, capped at 90vw — the
+  // same value the drawer element renders at) so App can shrink
+  // the app UI by the equivalent factor, scale = remaining width /
+  // viewport width (Dayne, 2026-12-25): proportional shrink with
+  // internal spacing intact, not squashed reflow. Closed, drawer
+  // width 0 and scale 1. Recomputed on viewport resize. No cap on
+  // how small the scale gets — at phone width the remainder is
+  // narrow and the scale is correspondingly small, as specified.
   useEffect(() => {
-    document.documentElement.style.setProperty(
-      "--sync-drawer-w",
-      open ? drawerWidth : "0px",
-    );
-    return () => {
-      document.documentElement.style.setProperty("--sync-drawer-w", "0px");
+    const publish = () => {
+      const viewportPx = window.innerWidth;
+      const drawerPx = open
+        ? Math.min((linesWidth ?? 306) + 14, viewportPx * 0.9)
+        : 0;
+      onLayoutChange({
+        drawerPx,
+        viewportPx,
+        scale: viewportPx > 0 ? (viewportPx - drawerPx) / viewportPx : 1,
+      });
     };
-  }, [open, drawerWidth]);
+    publish();
+    window.addEventListener("resize", publish);
+    return () => window.removeEventListener("resize", publish);
+  }, [open, linesWidth, onLayoutChange]);
   const [moduleTab, setModuleTab] = useState<SyncModuleTab>("branches");
+  // Which module's faint-ⓘ info panel is open (one at a time).
+  const [openInfo, setOpenInfo] = useState<string | null>(null);
+  const toggleInfo = (key: string) =>
+    setOpenInfo((prev) => (prev === key ? null : key));
   const [logFilter, setLogFilter] = useState<SyncLogFilter>("all");
   const [expandedRun, setExpandedRun] = useState<number | null>(null);
   const [note, setNote] = useState("");
@@ -11081,6 +11279,11 @@ function SyncDrawer() {
                         <GitBranch size={16} style={{ color: "#ff8a00" }} aria-hidden="true" className="max-[700px]:hidden" />
                         Branches &amp; history
                       </h3>
+                      <SyncInfoButton
+                        label="Branches and history"
+                        open={openInfo === "branches"}
+                        onToggle={() => toggleInfo("branches")}
+                      />
                       <button
                         type="button"
                         aria-label="Close sync drawer"
@@ -11090,6 +11293,52 @@ function SyncDrawer() {
                         <X size={17} aria-hidden="true" />
                       </button>
                     </div>
+                    {openInfo === "branches" && (
+                      <SyncInfoPanel>
+                        <p>
+                          <strong>Branches:</strong> the two real lanes —
+                          💞 pub ({data.repo.fullName}
+                          {data.repo.defaultBranch
+                            ? `, ${data.repo.defaultBranch}`
+                            : ""}
+                          ) on the left and 🐦 dev ({data.forkRepo.fullName}
+                          {data.forkRepo.defaultBranch
+                            ? `, ${data.forkRepo.defaultBranch}`
+                            : ""}
+                          ), this fork's own repo, on the right. HEAD is
+                          marked on the top commit of each lane; the pub
+                          commit this fork last pulled (
+                          <code>{data.lastPulledSha.slice(0, 7)}</code>) is
+                          marked on the pub lane, and any pub commits above
+                          it haven't been pulled yet.
+                        </p>
+                        <p>
+                          <strong>💞 commits:</strong> recent real commits on{" "}
+                          {data.repo.fullName}
+                          {data.repo.fetchedAt
+                            ? `, fetched ${syncDate(data.repo.fetchedAt)}`
+                            : ""}
+                          , with the fork's last-pulled commit marked.{" "}
+                          <strong>🐦 commits:</strong> this fork's own history
+                          on {data.forkRepo.fullName}
+                          {data.forkRepo.fetchedAt
+                            ? `, fetched ${syncDate(data.forkRepo.fetchedAt)}`
+                            : ""}
+                          ; its HEAD is the last-pushed snapshot of 💞🐦🚧.
+                        </p>
+                        <p>
+                          No invented git SHA, diff or branch claims — repo
+                          commits come from the real GitHub commits feeds
+                          (fetched-at times above), and both repos are public
+                          and source-only: code and config, never either
+                          person's private content. Riss's Muse pushes 💞
+                          source to rissaann139/us; Dayne's changes in this
+                          fork are pushed to gemquota/us, whose real HEAD is
+                          read live from GitHub — push pending until a commit
+                          lands there.
+                        </p>
+                      </SyncInfoPanel>
+                    )}
                     <div
                       className="mt-2.5 flex rounded-full border border-[var(--border)] p-0.5"
                       role="group"
@@ -11122,154 +11371,74 @@ function SyncDrawer() {
                     </div>
 
                     {moduleTab === "branches" && (
-                      <div>
-                        <p className="mt-2 text-xs leading-relaxed text-[var(--dim)]">
-                          Real commits from {data.repo.fullName}
-                          {data.repo.defaultBranch
-                            ? ` (${data.repo.defaultBranch})`
-                            : ""}{" "}
-                          on the left lane; this fork sits at the last-pulled
-                          commit on the right. Commits above the fork's dot
-                          haven't been pulled yet.
+                      <div className="mt-3">
+                        {/* Dashed sync connector: how the lanes relate,
+                            stated honestly from the real behind count. */}
+                        <p className="mb-3 rounded-xl border border-dashed border-[#ff8a00]/60 px-2.5 py-2 text-center text-[11px] leading-relaxed text-[var(--dim)]">
+                          💞 pub{" "}
+                          <code className="font-bold text-[var(--text)]">
+                            {data.lastPulledSha.slice(0, 7)}
+                          </code>{" "}
+                          ┄ sync ┄▶ 🐦 dev ·{" "}
+                          {data.behindBy === 0 ? (
+                            <strong className="text-[#2fbf71]">
+                              ✅ 0 behind — up to date
+                            </strong>
+                          ) : data.behindBy !== null ? (
+                            <strong className="text-[#ffb066]">
+                              ⚠️ {data.behindBy} behind
+                            </strong>
+                          ) : (
+                            <strong className="text-[#ffb066]">
+                              ⚠️ behind unknown — last pulled isn't in the
+                              fetched window, or the lanes diverged
+                            </strong>
+                          )}
                         </p>
-                        <div className="mt-3 grid grid-cols-[1fr_auto_1fr] items-start gap-2 text-center text-xs font-bold max-[700px]:grid-cols-1 max-[700px]:gap-1">
-                          <span style={{ color: PERSON_COLOR.riss }}>
-                            {data.repo.fullName}
-                            {data.repo.defaultBranch
-                              ? ` ${data.repo.defaultBranch}`
-                              : ""}{" "}
-                            lane
-                          </span>
-                          <span className="flex flex-col items-center text-[var(--dim)]">
-                            <ArrowDown size={14} aria-hidden="true" />
-                            sync
-                          </span>
-                          <span style={{ color: "#ffb066" }}>
-                            💞🐦🚧 this fork ({data.forkRepo.fullName})
-                          </span>
-                        </div>
-                        <div className="relative mt-1">
-                          <div aria-hidden="true" className="absolute inset-y-0 left-1/4 w-0.5 -translate-x-1/2" style={{ background: PERSON_COLOR.riss }} />
-                          <div aria-hidden="true" className="absolute inset-y-0 left-3/4 w-0.5 -translate-x-1/2" style={{ background: "#ff8a00" }} />
-                          <ul className="relative space-y-3 py-1">
-                            {data.repo.commits.length === 0 && (
-                              <li className="grid grid-cols-2 items-center text-[11px] min-[700px]:text-xs">
-                                <span className="flex items-center justify-center gap-1 px-0.5 text-center text-[var(--dim)]">
-                                  <span aria-hidden="true" className="h-3 w-3 shrink-0 rounded-full border-2 bg-[var(--bg)]" style={{ borderColor: PERSON_COLOR.riss }} />
-                                  repo commits unavailable
-                                </span>
-                                <span className="flex items-center justify-center gap-2">
-                                  <span aria-hidden="true" className="h-3 w-3 shrink-0 rounded-full border-2 bg-[var(--bg)]" style={{ borderColor: "#ff8a00" }} />
-                                  <span>
-                                    <code className="font-semibold">
-                                      {data.lastPulledSha.slice(0, 7)}
-                                    </code>{" "}
-                                    <span className="text-[var(--dim)]">last pulled</span>
-                                  </span>
-                                </span>
-                              </li>
-                            )}
-                            {data.repo.commits.map((commit) => {
-                              const isPulled =
-                                commit.sha === data.lastPulledSha ||
-                                commit.sha.startsWith(data.lastPulledSha);
-                              return (
-                                <li key={commit.sha} className="grid grid-cols-2 items-center text-[11px] min-[700px]:text-xs">
-                                  <span className="flex min-w-0 items-center justify-center gap-1 px-0.5">
-                                    <span
-                                      aria-hidden="true"
-                                      className="h-3 w-3 shrink-0 rounded-full border-2"
-                                      style={{
-                                        borderColor: PERSON_COLOR.riss,
-                                        background: isPulled
-                                          ? PERSON_COLOR.riss
-                                          : "var(--bg)",
-                                      }}
-                                    />
-                                    <a
-                                      href={commit.url}
-                                      target="_blank"
-                                      rel="noreferrer"
-                                      className="whitespace-nowrap font-semibold underline decoration-dotted underline-offset-2"
-                                      aria-label={`Commit ${commit.shortSha}: ${commit.message}`}
-                                    >
-                                      <code>{commit.shortSha}</code>
-                                    </a>
-                                  </span>
-                                  <span className="flex items-center justify-center gap-2">
-                                    {isPulled ? (
-                                      <>
-                                        <span aria-hidden="true" className="h-3 w-3 shrink-0 rounded-full" style={{ background: "#ff8a00" }} />
-                                        <span className="font-semibold" style={{ color: "#ffb066" }}>
-                                          💞🐦🚧 is here
-                                        </span>
-                                      </>
-                                    ) : (
-                                      <span aria-hidden="true" className="h-3 w-3 shrink-0 rounded-full border border-[var(--border)] bg-[var(--bg)]" />
-                                    )}
-                                  </span>
-                                </li>
-                              );
-                            })}
-                            {data.repo.commits.length > 0 &&
-                              data.behindBy === null && (
-                                <li className="grid grid-cols-2 items-center text-[11px] min-[700px]:text-xs">
-                                  <span className="px-1 text-center text-[var(--dim)]">
-                                    ⋮ older commits not fetched
-                                  </span>
-                                  <span className="flex items-center justify-center gap-2">
-                                    <span aria-hidden="true" className="h-3 w-3 shrink-0 rounded-full" style={{ background: "#ff8a00" }} />
-                                    <span>
-                                      <code className="font-semibold">
-                                        {data.lastPulledSha.slice(0, 7)}
-                                      </code>{" "}
-                                      <span className="text-[var(--dim)]">
-                                        last pulled — behind by more than the
-                                        fetched window, or diverged
-                                      </span>
-                                    </span>
-                                  </span>
-                                </li>
-                              )}
-                          </ul>
+                        <div className="relative grid grid-cols-2 items-start gap-3">
+                          {/* Dashed divider between the two lanes. */}
+                          <span
+                            aria-hidden="true"
+                            className="absolute inset-y-0 left-1/2 -translate-x-1/2 border-l border-dashed border-[var(--border)]"
+                          />
+                          <SyncBranchLane
+                            title="💞 pub"
+                            repo={data.repo}
+                            color={PERSON_COLOR.riss}
+                            markSha={data.lastPulledSha}
+                            markLabel="last pulled"
+                            onShowAll={() => setModuleTab("pub")}
+                            showAllLabel="💞 tab"
+                          />
+                          <SyncBranchLane
+                            title="🐦 dev"
+                            repo={data.forkRepo}
+                            color="#ff8a00"
+                            markSha={null}
+                            markLabel=""
+                            onShowAll={() => setModuleTab("fork")}
+                            showAllLabel="🐦 tab"
+                          />
                         </div>
                       </div>
                     )}
 
                     {moduleTab === "pub" && (
-                      <div>
-                        <p className="mt-2 text-xs leading-relaxed text-[var(--dim)]">
-                          Recent real commits on {data.repo.fullName}
-                          {data.repo.fetchedAt
-                            ? `, fetched ${syncDate(data.repo.fetchedAt)}`
-                            : ""}
-                          . The fork's last-pulled commit is marked.
-                        </p>
-                        <SyncCommitList
-                          repo={data.repo}
-                          markSha={data.lastPulledSha}
-                          markLabel="💞🐦🚧 last pulled"
-                          emptyText={`No repo commits to show — the GitHub fetch didn't land, and this drawer never invents them. Last pulled: ${data.lastPulledSha.slice(0, 7)}.`}
-                        />
-                      </div>
+                      <SyncCommitList
+                        repo={data.repo}
+                        markSha={data.lastPulledSha}
+                        markLabel="💞🐦🚧 last pulled"
+                        emptyText={`No repo commits to show — the GitHub fetch didn't land, and this drawer never invents them. Last pulled: ${data.lastPulledSha.slice(0, 7)}.`}
+                      />
                     )}
 
                     {moduleTab === "fork" && (
-                      <div>
-                        <p className="mt-2 text-xs leading-relaxed text-[var(--dim)]">
-                          This fork's own history on {data.forkRepo.fullName}
-                          {data.forkRepo.fetchedAt
-                            ? `, fetched ${syncDate(data.forkRepo.fetchedAt)}`
-                            : ""}
-                          . Its HEAD is the last-pushed snapshot of 💞🐦🚧.
-                        </p>
-                        <SyncCommitList
-                          repo={data.forkRepo}
-                          markSha={data.forkRepo.headSha}
-                          markLabel="🐦 HEAD"
-                          emptyText="No fork commits to show yet — push pending, or the GitHub fetch didn't land. Nothing is invented here."
-                        />
-                      </div>
+                      <SyncCommitList
+                        repo={data.forkRepo}
+                        markSha={data.forkRepo.headSha}
+                        markLabel="🐦 HEAD"
+                        emptyText="No fork commits to show yet — push pending, or the GitHub fetch didn't land. Nothing is invented here."
+                      />
                     )}
                   </section>
 
@@ -11292,11 +11461,12 @@ function SyncDrawer() {
 
                   {/* Multi-stage sync */}
                   <section aria-label="Sync latest build">
+                    <div className="flex items-center gap-1.5">
                     <button
                       type="button"
                       disabled={!data.canSync || syncing || pull.isPending}
                       onClick={() => pull.mutate()}
-                      className="flex w-full items-center justify-center gap-2 rounded-2xl px-4 py-3 font-bold text-white disabled:cursor-not-allowed disabled:opacity-50"
+                      className="flex min-w-0 flex-1 items-center justify-center gap-2 rounded-2xl px-4 py-3 font-bold text-white disabled:cursor-not-allowed disabled:opacity-50"
                       style={{
                         background: "linear-gradient(90deg, #ff8a00, var(--accent-red))",
                       }}
@@ -11314,13 +11484,55 @@ function SyncDrawer() {
                           ? "Re-dispatch sync (unresolved)"
                           : "Sync latest 💞 → 💞🐦🚧"}
                     </button>
-                    <p className="mt-2 text-xs leading-relaxed text-[var(--dim)]">
-                      Six stages: Gang contacts Riss's Muse to push the
-                      latest 💞 code (her approval on her side), Dayne is
-                      notified when the push completes, then a diff check,
-                      a saved comparison, the pull into 💞🐦🚧, and a check
-                      that this git tab is still here as an overlay.
-                    </p>
+                    <SyncInfoButton
+                      label="multi-stage sync"
+                      open={openInfo === "sync"}
+                      onToggle={() => toggleInfo("sync")}
+                    />
+                    </div>
+                    {openInfo === "sync" && (
+                      <SyncInfoPanel>
+                        <p>
+                          Six stages: Gang contacts Riss's Muse to push the
+                          latest 💞 code (her approval on her side), Dayne is
+                          notified when the push completes, then a diff check,
+                          a saved comparison, the pull into 💞🐦🚧, and a check
+                          that this git tab is still here as an overlay.
+                        </p>
+                        <p>
+                          Pressing Sync is priority pickup: it starts straight
+                          away — no approval, no confirm step for the press
+                          itself — and everything already here stays put.
+                        </p>
+                        <p>
+                          This Space cannot message Riss's Muse itself. Gang
+                          makes that contact outside the Space and records
+                          each stage's evidence in the Sync log; Riss's
+                          approval is required on her side before her Muse
+                          pushes anything, so a sync can legitimately wait.
+                          Waiting on Riss is amber, not a failure, and two
+                          hours without a stage report reads "unresolved" —
+                          never auto-failed. Pressing Sync again
+                          re-dispatches Gang for the same run.
+                        </p>
+                        <p>
+                          Code only: a sync changes how 💞🐦🚧 works, never
+                          what either of you has made or written here — this
+                          Space's data is untouched, and private solo
+                          therapy, private drafts and inboxes never sync, in
+                          either direction. Every lock is preserved through a
+                          sync: identity / post-as, the take-turns rule,
+                          Dayne's own-work rule, and the therapy lock. The
+                          SYNC drawer is an overlay re-applied on top of the
+                          pulled 💞 code, never overwritten by it.
+                        </p>
+                        <p>
+                          A sync only gets what's actually pushed — if 💞
+                          hasn't changed, the sync lands the repo's current
+                          HEAD and says so, never fakes a newer build.
+                        </p>
+                      </SyncInfoPanel>
+                    )}
                     {!data.canSync && (
                       <p className="mt-2 text-xs leading-relaxed text-[var(--dim)]">
                         Only Riss or Dayne themselves, open in Muse, can press
@@ -11336,21 +11548,41 @@ function SyncDrawer() {
 
                   {/* Sync log */}
                   <section aria-label="Sync log">
-                    <h3 className="flex items-center gap-2 font-bold">
-                      <History size={16} style={{ color: "#ff8a00" }} aria-hidden="true" />
-                      Sync log
-                    </h3>
-                    <p className="mt-1 text-xs leading-relaxed text-[var(--dim)]">
-                      Each Sync press is one entry here. The bar fills as
-                      stages complete (green done, amber syncing/waiting,
-                      red failed, grey queued). Tap a card for the full
-                      entry, stage by stage.
-                    </p>
-                    <p className="mt-1 text-[11px] leading-relaxed text-[var(--dim)]">
-                      🔔 notified · 🔍 diff · 📝 comparison · 🐦 git overlay
-                      · 💾 data kept — ✅ yes · ❌ no · ○ not yet · ? not
-                      recorded
-                    </p>
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="flex items-center gap-2 font-bold">
+                        <History size={16} style={{ color: "#ff8a00" }} aria-hidden="true" />
+                        Sync log
+                      </h3>
+                      <SyncInfoButton
+                        label="Sync log"
+                        open={openInfo === "log"}
+                        onToggle={() => toggleInfo("log")}
+                      />
+                    </div>
+                    {openInfo === "log" && (
+                      <SyncInfoPanel>
+                        <p>
+                          Each Sync press is one entry here. The bar fills as
+                          stages complete (green done, amber syncing/waiting,
+                          red failed, grey queued). Tap a card for the full
+                          entry, stage by stage.
+                        </p>
+                        <p>
+                          🔔 notified · 🔍 diff · 📝 comparison · 🐦 git
+                          overlay · 💾 data kept — ✅ yes · ❌ no · ○ not yet
+                          · ? not recorded
+                        </p>
+                        <p>
+                          No stage reads done without evidence: a pushed SHA
+                          observed in the repo, a real diff (or "unavailable"
+                          said plainly), the saved comparison, the pulled
+                          commit, and this git tab verified present as an
+                          overlay after the pull. Sync log entries come only
+                          from real recorded syncs; entries from before stage
+                          tracking show ? for what wasn't recorded.
+                        </p>
+                      </SyncInfoPanel>
+                    )}
                     <div className="mt-2 flex flex-wrap gap-1.5" role="group" aria-label="Filter sync log">
                       {(
                         [
@@ -11407,17 +11639,36 @@ function SyncDrawer() {
 
                   {/* Source zip */}
                   <section aria-label="Source zip">
-                    <h3 className="flex items-center gap-2 font-bold">
-                      <Download size={16} style={{ color: "#ff8a00" }} aria-hidden="true" />
-                      Source zip
-                    </h3>
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="flex items-center gap-2 font-bold">
+                        <Download size={16} style={{ color: "#ff8a00" }} aria-hidden="true" />
+                        Source zip
+                      </h3>
+                      <SyncInfoButton
+                        label="Source zip"
+                        open={openInfo === "zip"}
+                        onToggle={() => toggleInfo("zip")}
+                      />
+                    </div>
+                    {openInfo === "zip" && (
+                      <SyncInfoPanel>
+                        <p>
+                          Source only — no database, blobs, secrets, or
+                          private therapy/inbox/draft content. Both repos are
+                          public and source-only: code and config, never
+                          either person's private content.
+                        </p>
+                        <p>
+                          Riss and Dayne themselves only — never a guest or a
+                          Muse delegate.
+                        </p>
+                      </SyncInfoPanel>
+                    )}
                     {data.snapshot ? (
                       <p className="mt-1 text-sm leading-relaxed text-[var(--dim)]">
                         Snapshot {syncDate(data.snapshot.snapshotAt)} ·{" "}
                         {data.snapshot.fileCount} files ·{" "}
                         {Math.max(1, Math.round(data.snapshot.totalBytes / 1024))} KB.
-                        Source only — no database, blobs, secrets, or private
-                        therapy/inbox/draft content.
                       </p>
                     ) : (
                       <p className="mt-1 text-sm leading-relaxed text-[var(--dim)]">
@@ -11439,85 +11690,8 @@ function SyncDrawer() {
                       )}
                       Download source zip
                     </button>
-                    {!data.canDownloadZip && (
-                      <p className="mt-2 text-xs leading-relaxed text-[var(--dim)]">
-                        Riss and Dayne themselves only — never a guest or a
-                        Muse delegate.
-                      </p>
-                    )}
                   </section>
 
-                  {/* Honest limits */}
-                  <section
-                    aria-label="Honest limits"
-                    className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3.5"
-                  >
-                    <h3 className="flex items-center gap-2 font-bold">
-                      <ShieldCheck size={16} style={{ color: "#ff8a00" }} aria-hidden="true" />
-                      Honest limits
-                    </h3>
-                    <ul className="mt-2 list-disc space-y-1.5 pl-5 text-sm leading-relaxed text-[var(--dim)]">
-                      <li>
-                        Pressing Sync is priority pickup: it starts straight
-                        away — no approval, no confirm step for the press
-                        itself — and everything already here stays put.
-                      </li>
-                      <li>
-                        This Space cannot message Riss's Muse itself. Gang
-                        makes that contact outside the Space and records
-                        each stage's evidence in the Sync log; Riss's
-                        approval is required on her side before her Muse
-                        pushes anything, so a sync can legitimately wait.
-                      </li>
-                      <li>
-                        Waiting on Riss is amber, not a failure, and two
-                        hours without a stage report reads "unresolved" —
-                        never auto-failed. Pressing Sync again
-                        re-dispatches Gang for the same run.
-                      </li>
-                      <li>
-                        No stage reads done without evidence: a pushed SHA
-                        observed in the repo, a real diff (or "unavailable"
-                        said plainly), the saved comparison, the pulled
-                        commit, and this git tab verified present as an
-                        overlay after the pull.
-                      </li>
-                      <li>
-                        Code only: a sync changes how 💞🐦🚧 works, never
-                        what either of you has made or written here — this
-                        Space's data is untouched, and private solo
-                        therapy, private drafts and inboxes never sync, in
-                        either direction.
-                      </li>
-                      <li>
-                        Every lock is preserved through a sync: identity /
-                        post-as, the take-turns rule, Dayne's own-work rule,
-                        and the therapy lock. The SYNC drawer is an overlay
-                        re-applied on top of the pulled 💞 code, never
-                        overwritten by it.
-                      </li>
-                      <li>
-                        No invented git SHA, diff or branch claims — repo
-                        commits come from the real GitHub commits feeds
-                        (fetched-at times shown), and Sync log entries come
-                        only from real recorded syncs. Entries from before
-                        stage tracking show ? for what wasn't recorded.
-                      </li>
-                      <li>
-                        Both repos are public and source-only: code and
-                        config, never either person's private content.
-                        Riss's Muse pushes 💞 source to rissaann139/us;
-                        Dayne's changes in this fork are pushed to
-                        gemquota/us, whose real HEAD is read live from
-                        GitHub — push pending until a commit lands there.
-                      </li>
-                      <li>
-                        A sync only gets what's actually pushed — if 💞
-                        hasn't changed, the sync lands the repo's current
-                        HEAD and says so, never fakes a newer build.
-                      </li>
-                    </ul>
-                  </section>
                 </div>
               )}
             </div>
@@ -11563,6 +11737,42 @@ export function App() {
   // on. Keyed to the turn itself, so it resets by itself when the turn
   // moves on — no skipping, the next person starts their own turn fresh.
   const [startedTurnKey, setStartedTurnKey] = useState("");
+  // SYNC drawer layout (Dayne, 2026-12-25): when the drawer opens,
+  // the app UI takes the remaining width beside it AND scales by
+  // the equivalent factor (remaining / viewport), so its internal
+  // spacing shrinks proportionally instead of reflowing squashed.
+  // The inner app keeps its full-viewport layout width and is
+  // transform-scaled from the top-left; the outer box's height is
+  // compensated to naturalHeight × scale so there's no dead space
+  // and document scrolling stays correct. Closed: scale 1.
+  const [syncLayout, setSyncLayout] = useState({
+    drawerPx: 0,
+    viewportPx: typeof window !== "undefined" ? window.innerWidth : 390,
+    scale: 1,
+  });
+  const onSyncLayoutChange = useCallback(
+    (layout: { drawerPx: number; viewportPx: number; scale: number }) =>
+      setSyncLayout((prev) =>
+        prev.drawerPx === layout.drawerPx &&
+        prev.viewportPx === layout.viewportPx &&
+        prev.scale === layout.scale
+          ? prev
+          : layout,
+      ),
+    [],
+  );
+  const appInnerRef = useRef<HTMLDivElement>(null);
+  const [appNaturalHeight, setAppNaturalHeight] = useState<number | null>(null);
+  useEffect(() => {
+    const el = appInnerRef.current;
+    if (!el) return;
+    const observer = new ResizeObserver(() =>
+      setAppNaturalHeight(el.offsetHeight),
+    );
+    observer.observe(el);
+    setAppNaturalHeight(el.offsetHeight);
+    return () => observer.disconnect();
+  }, []);
   const [activeTab, setActiveTab] = useState<SpaceTab>("home");
   const [menuOpen, setMenuOpen] = useState(false);
   const [developmentSubmenuOpen, setDevelopmentSubmenuOpen] = useState(false);
@@ -12506,19 +12716,36 @@ export function App() {
   return (
     <div
       className="relative min-h-screen overflow-x-clip text-[var(--text)]"
-      style={{
-        ...accentVars,
-        // SYNC drawer open: the app compacts into the width left
-        // beside the drawer and recentres there (main is mx-auto).
-        paddingLeft: "var(--sync-drawer-w, 0px)",
-        transition: "padding-left 250ms ease",
-      }}
+      style={{ ...accentVars }}
     >
       <SafeAreaTopScrim backgroundColor={data ? themeColors(data.settings).bg : "var(--bg)"} />
       {data && (
         <div aria-hidden="true" className="pointer-events-none fixed inset-0" style={patternStyle(data.settings.pattern, themeColors(data.settings))} />
       )}
-      <SyncDrawer />
+      <SyncDrawer onLayoutChange={onSyncLayoutChange} />
+      <div
+        data-sync-app-scale={syncLayout.scale}
+        style={{
+          marginLeft: syncLayout.drawerPx,
+          width: `calc(100vw - ${syncLayout.drawerPx}px)`,
+          height:
+            appNaturalHeight !== null
+              ? appNaturalHeight * syncLayout.scale
+              : undefined,
+          overflow: "clip",
+          transition:
+            "margin-left 250ms ease, width 250ms ease, height 250ms ease",
+        }}
+      >
+        <div
+          ref={appInnerRef}
+          style={{
+            width: syncLayout.viewportPx,
+            transform: `scale(${syncLayout.scale})`,
+            transformOrigin: "top left",
+            transition: "transform 250ms ease",
+          }}
+        >
       <main className="relative mx-auto w-full min-w-0 max-w-2xl overflow-x-clip px-4 pb-32">
         {/* App bar: the Menu button top-left (drop-down with the
             Development sub-menu and past projects), where you are in
@@ -13844,6 +14071,8 @@ export function App() {
           })}
         </footer>
       </main>
+        </div>
+      </div>
 
       {/* Ringing reminder alarm — on every tab, for whoever it rings for */}
       {data && <ReminderAlarmBanner board={data} invalidate={invalidate} />}
