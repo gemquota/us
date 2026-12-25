@@ -10340,7 +10340,12 @@ function syncDate(iso: string | null): string {
   });
 }
 
-/* dd-mm@hh:mm in Brisbane, for the pub/dev version lines. */
+/* DDMMMHH:MM in Brisbane, for the pub/dev version lines:
+   uppercase month, no separator/year/@ — e.g. 25DEC17:31. */
+const SYNC_MONTHS = [
+  "JAN", "FEB", "MAR", "APR", "MAY", "JUN",
+  "JUL", "AUG", "SEP", "OCT", "NOV", "DEC",
+];
 function syncStamp(iso: string | null): string {
   if (!iso) return "pending";
   const parts = new Intl.DateTimeFormat("en-AU", {
@@ -10353,7 +10358,8 @@ function syncStamp(iso: string | null): string {
   }).formatToParts(new Date(iso));
   const get = (type: string) =>
     parts.find((part) => part.type === type)?.value ?? "??";
-  return `${get("day")}-${get("month")}@${get("hour")}:${get("minute")}`;
+  const month = SYNC_MONTHS[Number(get("month")) - 1] ?? "???";
+  return `${get("day")}${month}${get("hour")}:${get("minute")}`;
 }
 
 /* Elapsed time since an instant, Dayne's compact style: 44m,
@@ -10368,16 +10374,17 @@ function syncAge(iso: string | null, now: number): string {
   return `${Math.floor(hours / 24)}d${String(hours % 24).padStart(2, "0")}h`;
 }
 
-/* Dayne's Pub/dev version lines, live (format 2026-12-25):
-   [Pub 💞 v0.1.0-1] [ℹ️ commits] [36a0c57] 25-12@17:31
-   [dev 🐦 v0.1.0-1/D] [ℹ️ changelog] [f38c8b0] 25-12@18:32
+/* Dayne's pub/dev version lines, live (format 2026-12-25):
+   [pub 💞 vA:0.1.0-1] [ℹ️ commits] [36a0c57] 25DEC17:31
+   [dev 🐦 vD:0.1.0-1] [ℹ️ changelog] [bd63cec] 25DEC18:35
    44m ✅ Up to date! 🆚 + sync drawer
-   Real HEAD short SHA, commit link and Brisbane commit date per
-   repo, read from GitHub server-side; no HEAD yet reads "pending",
-   never a fake hash. Age counts from the Pub HEAD commit;
-   "Up to date!" only when behindBy is exactly 0, otherwise the
-   honest behind count. Versions are fork-assigned (see
-   CHANGELOG.md): Pub vX.Y.Z-N, dev the same base plus /D. */
+   Real HEAD short SHA, commit link and Brisbane commit date
+   (DDMMMHH:MM) per repo, read from GitHub server-side; no HEAD
+   yet reads "pending", never a fake hash. Age counts from the
+   pub HEAD commit; "Up to date!" only when behindBy is exactly
+   0, otherwise the honest behind count. Versions are
+   fork-assigned (see CHANGELOG.md): one base, pub vA:X.Y.Z-N,
+   dev vD:X.Y.Z-N. */
 function SyncVersionLines({ data }: { data: SyncState }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -10429,11 +10436,11 @@ function SyncVersionLines({ data }: { data: SyncState }) {
         : "⚠️ behind unknown";
   return (
     <div
-      aria-label="Pub and dev versions"
+      aria-label="pub and dev versions"
       className="mt-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5"
     >
       {line(
-        "Pub 💞",
+        "pub 💞",
         data.pubVersion,
         data.repo,
         `${data.repo.url}/commits/${data.repo.defaultBranch ?? "main"}`,

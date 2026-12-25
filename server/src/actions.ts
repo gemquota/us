@@ -2338,14 +2338,16 @@ const FORK_REPO = {
   fullName: "gemquota/us",
   url: "https://github.com/gemquota/us",
 };
-/* Pub/dev version lines (Dayne's format): no version scheme existed
+/* pub/dev version lines (Dayne's format): no version scheme existed
    upstream, so these are assigned in this fork, never presented as
-   upstream-declared. Pub is vX.Y.Z-N; dev is the same pub base
-   version plus a /D suffix (Dayne's correction, 2026-12-25) — so
-   pub v0.1.0-1 pairs with dev v0.1.0-1/D. CHANGELOG.md explains
-   the scheme; future syncs bump the pub base and dev follows. */
-const PUB_VERSION = "v0.1.0-1";
-const DEV_VERSION = `${PUB_VERSION}/D`;
+   upstream-declared. One base version, channel prefix per line:
+   pub is vA:X.Y.Z-N, dev is vD:X.Y.Z-N (Dayne, 2026-12-25) — so
+   pub vA:0.1.0-1 pairs with dev vD:0.1.0-1. Both derive from the
+   single base constant so they can't drift. CHANGELOG.md explains
+   the scheme; future syncs bump the base and both follow. */
+const BASE_VERSION = "0.1.0-1";
+const PUB_VERSION = `vA:${BASE_VERSION}`;
+const DEV_VERSION = `vD:${BASE_VERSION}`;
 /* Build provenance (DATA-PLAN.md): this fork was built from
    rissaann139/us at commit 36a0c57 "Push latest 💞 Space source",
    cloned 2026-12-25. That short SHA is the seeded last-pulled state

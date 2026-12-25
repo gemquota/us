@@ -112,3 +112,19 @@
   (verified by fresh list_commits + CHANGELOG read) before this
   format arrived, so the format goes up as a follow-up snapshot
   commit on gemquota/us main, HEAD re-checked fresh first.
+
+## Version rename vA:/vD: + date format (2026-12-25 18:36)
+- Dayne superseded the scheme: pub `vA:0.1.0-1` (A = pub channel),
+  dev `vD:0.1.0-1` (D = dev channel), same base `0.1.0-1`, both
+  derived in actions.ts from one `BASE_VERSION` constant + prefix.
+  Labels lowercase again: `[pub 💞 vA:0.1.0-1]` / `[dev 🐦 vD:0.1.0-1]`.
+- Date format `DDMMMHH:MM` uppercase month, Brisbane, no
+  separator/year/@ (e.g. `25DEC17:31`) on both drawer lines and the
+  CHANGELOG header; line 3 unchanged (dynamic age, honest status).
+- Live values only: pub HEAD 36a0c57 25DEC17:31; dev HEAD read live
+  from gemquota/us (bd63cec 25DEC18:35 before this change; the
+  6330d23/25DEC18:11 in Dayne's pasted template was stale).
+- Updated 44-file source-only snapshot pushed to gemquota/us main,
+  commit "Rename versions vA:0.1.0-1 / vD:0.1.0-1, date format
+  25DEC17:31", fresh HEAD check before, fresh list_commits +
+  CHANGELOG read after. No GitHub Release/tag objects.
