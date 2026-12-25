@@ -191,3 +191,14 @@
   fields. Only a real GitHub fetch error still renders, so a
   failure is never silent. Included in the same follow-up
   snapshot commit as the centred/35vw correction.
+
+## Drawer content-sized to version lines (2026-12-25 19:24)
+- Dayne corrected again: 3 lines centred, drawer just wide enough
+  to fit them without wrapping. Lines are nowrap, measured live
+  (longest line + padding/borders), drawer width = that, capped
+  90vw; app compacts into remaining width and recentres there
+  while open (--sync-drawer-w root padding). Supersedes 35vw.
+- Updated source-only snapshot pushed to `gemquota/us` main per
+  prior pattern (44-file allowlist, scan, fresh HEAD check before,
+  fresh list_commits after); verified 390px probe: lines single-row,
+  centred, no wrap.

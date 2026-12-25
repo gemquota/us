@@ -22,6 +22,12 @@ snapshot of the lines ages by a commit.
 
 ## vD:0.1.0-1 — 25-12-2026 · dev 🐦
 
+- SYNC drawer width: just wide enough to fit the longest of the
+  three centred pub/dev/status lines without wrapping (the lines
+  are measured live, drawer sizes to them, capped at 90vw), and
+  the app compacts into the remaining width and recentres there
+  while the drawer is open (Dayne, 25-12-2026). Supersedes the
+  35%-of-viewport width below.
 - SYNC drawer layout: the drawer is 35% of the viewport wide, and
   the three pub/dev/status lines are now its top section, each
   centred in the section with normal segment spacing (wrapping at

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { SafeAreaTopScrim, useSpaceViewer } from "@hatch/space-sdk/client";
 import { actionFields } from "@hatch/space-sdk/fields" with { type: "macro" };
@@ -50,9 +50,7 @@ import {
   Pin,
   Play,
   Plus,
-  Redo2,
-  RefreshCw,
-  Ribbon,
+  Redo2, Ribbon,
   RotateCcw,
   RotateCw,
   ShoppingCart,
@@ -74,7 +72,7 @@ import {
   Undo2,
   Waves,
   Wrench,
-  X,
+  X
 } from "lucide-react";
 import type { Actions } from "../../server/src/actions";
 import { api, type ApiResponse } from "./api";
@@ -10385,16 +10383,48 @@ function syncAge(iso: string | null, now: number): string {
    Versions are fork-assigned (see CHANGELOG.md): one base,
    pub vA:X.Y.Z-N, dev vD:X.Y.Z-N. The three lines are the
    drawer's top section — no drawer title above them — each
-   centred in the section with normal segment spacing, wrapping
-   at segment boundaries when the drawer is narrow, with the
-   branch navigator directly underneath (Dayne, 2026-12-25;
-   centred, correcting an earlier "justified" reading). */
-function SyncVersionLines({ data }: { data: SyncState }) {
+   centred in the section with normal segment spacing and
+   never wrapping, with the branch navigator directly
+   underneath (Dayne, 2026-12-25; centred, correcting an
+   earlier "justified" reading). The drawer is exactly as
+   wide as the longest of the three lines needs: this
+   component measures its nowrap lines and reports the width
+   (line + this box's padding/border) up via onMeasure, and
+   the drawer sizes to it, capped at 90vw. */
+function SyncVersionLines({
+  data,
+  onMeasure,
+}: {
+  data: SyncState;
+  onMeasure: (width: number) => void;
+}) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 30_000);
     return () => clearInterval(timer);
   }, []);
+  const boxRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const measure = () => {
+      const box = boxRef.current;
+      if (!box) return;
+      let longest = 0;
+      box.querySelectorAll<HTMLElement>("[data-sync-line]").forEach((el) => {
+        longest = Math.max(longest, el.offsetWidth);
+      });
+      // + this box's horizontal padding (px-1.5 = 12px) and border (2px).
+      if (longest > 0) onMeasure(longest + 14);
+    };
+    measure();
+    // Emoji/mono metrics can shift once webfonts land; re-measure then.
+    let cancelled = false;
+    void document.fonts?.ready.then(() => {
+      if (!cancelled) measure();
+    });
+    return () => {
+      cancelled = true;
+    };
+  });
   const linkClass =
     "text-center font-semibold underline decoration-dotted underline-offset-2";
   const line = (
@@ -10404,12 +10434,15 @@ function SyncVersionLines({ data }: { data: SyncState }) {
     infoUrl: string,
     infoLabel: string,
   ) => (
-    <p className="flex w-full flex-wrap items-baseline justify-center gap-x-1.5 gap-y-0.5 text-center font-mono text-[11px] leading-relaxed tracking-[-0.02em] min-[700px]:text-[12px]">
+    <p
+      data-sync-line
+      className="mx-auto flex w-max flex-nowrap items-baseline justify-center gap-x-1.5 whitespace-nowrap text-center font-mono text-[11px] leading-relaxed tracking-[-0.02em] min-[700px]:text-[12px]"
+    >
       <a
         href={repo.url}
         target="_blank"
         rel="noreferrer"
-        className={`${linkClass} flex flex-wrap justify-center gap-x-1.5`}
+        className={`${linkClass} flex flex-nowrap justify-center gap-x-1.5 whitespace-nowrap`}
       >
         <span className="whitespace-nowrap">{label}</span>
         <span className="whitespace-nowrap">{version}</span>
@@ -10446,8 +10479,9 @@ function SyncVersionLines({ data }: { data: SyncState }) {
         : "⚠️ behind unknown";
   return (
     <div
+      ref={boxRef}
       aria-label="pub and dev versions"
-      className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-1.5 py-2"
+      className="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-1.5 py-2"
     >
       {line(
         "pub 💞",
@@ -10463,7 +10497,10 @@ function SyncVersionLines({ data }: { data: SyncState }) {
         `${data.forkRepo.url}/blob/main/CHANGELOG.md`,
         `${data.forkRepo.fullName} changelog on GitHub`,
       )}
-      <p className="flex w-full flex-wrap items-baseline justify-center gap-x-1.5 gap-y-0.5 text-center font-mono text-[11px] leading-relaxed tracking-[-0.02em] min-[700px]:text-[12px]">
+      <p
+        data-sync-line
+        className="mx-auto flex w-max flex-nowrap items-baseline justify-center gap-x-1.5 whitespace-nowrap text-center font-mono text-[11px] leading-relaxed tracking-[-0.02em] min-[700px]:text-[12px]"
+      >
         <span>{syncAge(data.repo.headAt, now)}</span>
         <span>{status}</span>
         <span>🆚 + sync drawer</span>
@@ -10500,6 +10537,28 @@ function syncStatusChip(status: SyncRun["status"]) {
 function SyncDrawer() {
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
+  // Width the version-lines box measured for itself (longest line +
+  // its padding/border). The drawer is just wide enough for that,
+  // plus its own px-1.5 padding and 2px right border, capped at
+  // 90vw so a phone always keeps a sliver of app beside it.
+  const [linesWidth, setLinesWidth] = useState<number | null>(null);
+  const drawerWidth =
+    linesWidth !== null
+      ? `min(${linesWidth + 14}px, 90vw)`
+      : "min(320px, 90vw)";
+
+  // While open, publish the drawer width so the app compacts into
+  // the remaining width and recentres there (root padding-left in
+  // App reads --sync-drawer-w); closed, the app takes it all back.
+  useEffect(() => {
+    document.documentElement.style.setProperty(
+      "--sync-drawer-w",
+      open ? drawerWidth : "0px",
+    );
+    return () => {
+      document.documentElement.style.setProperty("--sync-drawer-w", "0px");
+    };
+  }, [open, drawerWidth]);
   const [prFilter, setPrFilter] = useState<SyncPrFilter>("all");
   const [note, setNote] = useState("");
   const state = useQuery({
@@ -10617,9 +10676,17 @@ function SyncDrawer() {
             type="button"
             aria-label="Close sync drawer"
             onClick={() => setOpen(false)}
-            className="absolute inset-0 cursor-default bg-black/60"
+            className="absolute inset-y-0 right-0 cursor-default bg-black/60"
+            style={{ left: drawerWidth }}
           />
-          <div className="panel-in absolute inset-y-0 left-0 flex w-[35vw] flex-col border-r-2 [overflow-wrap:anywhere] bg-[var(--bg)] shadow-[24px_0_60px_rgba(0,0,0,0.65)]" style={{ borderColor: "#ff8a00" }}>
+          <div
+            className="panel-in absolute inset-y-0 left-0 flex flex-col border-r-2 [overflow-wrap:anywhere] bg-[var(--bg)] shadow-[24px_0_60px_rgba(0,0,0,0.65)]"
+            style={{
+              borderColor: "#ff8a00",
+              width: drawerWidth,
+              transition: "width 250ms ease",
+            }}
+          >
             {/* No drawer title: the three centred version/status
                 lines are the top section, branch navigator directly
                 underneath. The close button sits in the branch
@@ -10627,7 +10694,12 @@ function SyncDrawer() {
             <div className="border-b border-[var(--border)] px-1.5 pb-3 pt-safe">
               <div className="pt-3">
                 {data ? (
-                  <SyncVersionLines data={data} />
+                  <SyncVersionLines
+                    data={data}
+                    onMeasure={(width) =>
+                      setLinesWidth((prev) => (prev === width ? prev : width))
+                    }
+                  />
                 ) : state.isError ? (
                   <div className="flex items-start justify-between gap-3">
                     <div>
@@ -12135,13 +12207,22 @@ export function App() {
   const inMenuPage = ["projects", "score"].includes(activeTab);
 
   return (
-    <div className="relative min-h-screen text-[var(--text)]" style={accentVars}>
+    <div
+      className="relative min-h-screen overflow-x-clip text-[var(--text)]"
+      style={{
+        ...accentVars,
+        // SYNC drawer open: the app compacts into the width left
+        // beside the drawer and recentres there (main is mx-auto).
+        paddingLeft: "var(--sync-drawer-w, 0px)",
+        transition: "padding-left 250ms ease",
+      }}
+    >
       <SafeAreaTopScrim backgroundColor={data ? themeColors(data.settings).bg : "var(--bg)"} />
       {data && (
         <div aria-hidden="true" className="pointer-events-none fixed inset-0" style={patternStyle(data.settings.pattern, themeColors(data.settings))} />
       )}
       <SyncDrawer />
-      <main className="relative mx-auto w-full max-w-2xl px-4 pb-32">
+      <main className="relative mx-auto w-full min-w-0 max-w-2xl overflow-x-clip px-4 pb-32">
         {/* App bar: the Menu button top-left (drop-down with the
             Development sub-menu and past projects), where you are in
             the middle,
