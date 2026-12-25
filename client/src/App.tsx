@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { SafeAreaTopScrim, useSpaceViewer } from "@hatch/space-sdk/client";
 import { actionFields } from "@hatch/space-sdk/fields" with { type: "macro" };
@@ -10323,7 +10323,8 @@ type SyncState = ApiResponse<typeof api, "getSyncState">;
 type SyncRun = SyncState["history"][number];
 type SyncStage = SyncRun["stages"][number];
 type SyncLogFilter = "all" | "open" | "done" | "failed";
-type SyncModuleTab = "branches" | "pub" | "fork";
+type SyncModuleMode = "branches" | "commits";
+type SyncSide = "pub" | "dev";
 
 const SYNC_LOG_STATE: Record<SyncRun["status"], Exclude<SyncLogFilter, "all">> = {
   pending: "open",
@@ -10414,53 +10415,24 @@ function syncDuration(ms: number | null): string | null {
    12px phone / 13px desktop, +1pt on the previous 11/12. The
    three lines are the drawer's top section — no drawer title
    above them, and no border/pill/background around them (Dayne,
-   2026-12-25) — centred, single line spacing, never wrapping,
-   with the branch/commits module immediately underneath. The
-   component measures its nowrap lines and reports the width up
-   via onMeasure; on desktop the drawer sizes to it, on phone the
-   drawer is 88vw and the lines centre in the padded header. */
-function SyncVersionLines({
-  data,
-  onMeasure,
-}: {
-  data: SyncState;
-  onMeasure: (width: number) => void;
-}) {
+   2026-12-25) — centred in the padded header, with the
+   branch/commits module immediately underneath. In the narrow
+   ~25% sidebar (Dayne, 2026-12-26) each line wraps at segment
+   boundaries, still centred, never clipping: identity+version
+   stay together, hash+date+ℹ️ stay together. */
+function SyncVersionLines({ data }: { data: SyncState }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 30_000);
     return () => clearInterval(timer);
   }, []);
-  const boxRef = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const measure = () => {
-      const box = boxRef.current;
-      if (!box) return;
-      let longest = 0;
-      box.querySelectorAll<HTMLElement>("[data-sync-line]").forEach((el) => {
-        longest = Math.max(longest, el.offsetWidth);
-      });
-      // Borderless since 2026-12-25 (Dayne): no pill, no padding —
-      // the longest line itself is the width the drawer needs.
-      if (longest > 0) onMeasure(longest);
-    };
-    measure();
-    // Emoji/mono metrics can shift once webfonts land; re-measure then.
-    let cancelled = false;
-    void document.fonts?.ready.then(() => {
-      if (!cancelled) measure();
-    });
-    return () => {
-      cancelled = true;
-    };
-  });
   // min-h-0/min-w-0 override the shell's touch-target minimums for
   // links: min-height would inflate each line (empty-line look),
   // min-width would push ℹ️ more than one space from the date.
   const linkClass =
     "min-h-0 min-w-0 text-center font-semibold leading-[1.2] underline decoration-dotted underline-offset-2";
   const lineClass =
-    "mx-auto my-0 flex w-max flex-nowrap items-baseline justify-center gap-x-[0.6em] whitespace-nowrap text-center font-mono text-[11px] leading-[1.2] tracking-[-0.02em] min-[400px]:text-[12px] min-[700px]:text-[13px]";
+    "mx-auto my-0 flex w-full flex-wrap items-baseline justify-center gap-x-[0.6em] text-center font-mono text-[11px] leading-[1.35] tracking-[-0.02em] min-[700px]:text-[12px]";
   const line = (
     label: string,
     version: string,
@@ -10478,20 +10450,21 @@ function SyncVersionLines({
         <span className="whitespace-nowrap">{label}</span>
         <span className="whitespace-nowrap">{version}</span>
       </a>
-      {repo.headSha ? (
+      <span className="inline-flex flex-nowrap items-baseline gap-x-[0.6em] whitespace-nowrap">
+        {repo.headSha ? (
+          <a
+            href={`${repo.url}/commit/${repo.headSha}`}
+            target="_blank"
+            rel="noreferrer"
+            className={linkClass}
+          >
+            {repo.headSha.slice(0, 7)}
+          </a>
+        ) : (
+          <span>pending</span>
+        )}
+        <span>{syncStamp(repo.headAt)}</span>
         <a
-          href={`${repo.url}/commit/${repo.headSha}`}
-          target="_blank"
-          rel="noreferrer"
-          className={linkClass}
-        >
-          {repo.headSha.slice(0, 7)}
-        </a>
-      ) : (
-        <span>pending</span>
-      )}
-      <span>{syncStamp(repo.headAt)}</span>
-      <a
         href={infoUrl}
         target="_blank"
         rel="noreferrer"
@@ -10501,8 +10474,9 @@ function SyncVersionLines({
       >
         {/* Lucide info icon, not the ℹ️ emoji — that rendered as a
             boxed glyph on Dayne's moto g57 (2026-12-25). */}
-        <Info size={12} aria-hidden="true" className="inline-block align-[-1px]" />
-      </a>
+          <Info size={12} aria-hidden="true" className="inline-block align-[-1px]" />
+        </a>
+      </span>
     </p>
   );
   const status =
@@ -10512,7 +10486,7 @@ function SyncVersionLines({
         ? `⚠️ ${data.behindBy} behind`
         : "⚠️ behind unknown";
   return (
-    <div ref={boxRef} aria-label="pub and dev versions" className="overflow-hidden">
+    <div aria-label="pub and dev versions">
       {line(
         "pub 💞",
         data.pubVersion,
@@ -10528,9 +10502,9 @@ function SyncVersionLines({
         `🐦 dev changelog — ${data.forkRepo.fullName} CHANGELOG on GitHub`,
       )}
       <p data-sync-line className={lineClass}>
-        <span>{syncAge(data.repo.headAt, now)}</span>
-        <span>{status}</span>
-        <span>🆚 + sync drawer</span>
+        <span className="whitespace-nowrap">{syncAge(data.repo.headAt, now)}</span>
+        <span className="whitespace-nowrap">{status}</span>
+        <span className="whitespace-nowrap">🆚 + sync drawer</span>
       </p>
     </div>
   );
@@ -10680,16 +10654,16 @@ function SyncLogCard({
         aria-expanded={expanded}
         aria-label={`Sync #${run.id}, ${statusLabel}, ${reason}, ${syncStampSeconds(run.createdAt)} — ${expanded ? "collapse" : "expand"} for full sync log entry`}
         onClick={onToggle}
-        className="block w-full p-3 text-left"
+        className="block w-full p-2.5 text-left"
       >
-        <span className="flex items-center gap-2 text-sm font-bold">
+        <span className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-sm font-bold">
           <span aria-hidden="true">{SYNC_RUN_ICON[run.status]}</span>
           <span>#{run.id}</span>
-          <span className="font-mono text-xs font-semibold text-[var(--dim)]">
+          <span className="font-mono text-[11px] font-semibold text-[var(--dim)]">
             {syncStampSeconds(run.createdAt)}
           </span>
           <span
-            className="ml-auto inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-[11px] font-bold"
+            className="ml-auto inline-flex shrink-0 items-center rounded-full border px-1.5 py-0.5 text-[10px] font-bold"
             style={{ borderColor: color, color }}
           >
             {statusLabel}
@@ -11130,15 +11104,14 @@ function SyncDrawer({
 }) {
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
-  // Width the borderless version lines measured for themselves
-  // (the longest line). On desktop the drawer is just wide enough
-  // for that plus header breathing room and its 2px right border
-  // (~330px). On phone (≤640px) content-sizing starved the lanes
-  // — commit messages truncated to ~12 chars while the dimmed app
-  // kept most of the screen — so the drawer takes 88% of the
-  // viewport there and the app scales into the remaining 12%
-  // (Dayne, 2026-12-26).
-  const [linesWidth, setLinesWidth] = useState<number | null>(null);
+  // Sidebar ~25% of viewport width (Dayne, 2026-12-26 redesign,
+  // superseding the 88% phone drawer): one lane/list at a time
+  // full drawer width, so a narrow sidebar stays readable and
+  // the app behind keeps ~75%, scaled proportionally. A 220px
+  // minimum keeps the title-bar toggles, version lines (wrapped
+  // at segment boundaries), CTA and minicards usable on phone —
+  // 25% of 390px would be 98px, which fits none of them. Capped
+  // at 90vw on very narrow viewports.
   const [viewportPx, setViewportPx] = useState<number>(() =>
     typeof window !== "undefined" ? window.innerWidth : 390,
   );
@@ -11148,11 +11121,10 @@ function SyncDrawer({
     window.addEventListener("resize", onResize);
     return () => window.removeEventListener("resize", onResize);
   }, []);
-  const isPhoneDrawer = viewportPx <= 640;
-  const drawerPx = isPhoneDrawer
-    ? Math.round(viewportPx * 0.88)
-    : // Lines + header padding (16) + gap (4) + close × (32) + border (2).
-      Math.min((linesWidth ?? 306) + 54, viewportPx * 0.9);
+  const drawerPx = Math.min(
+    Math.max(Math.round(viewportPx * 0.25), 220),
+    Math.round(viewportPx * 0.9),
+  );
   const drawerWidth = `${drawerPx}px`;
 
   // Draggable line spacer between the branch/commits module and
@@ -11165,20 +11137,20 @@ function SyncDrawer({
   // per device in localStorage and is restored on reopen.
   const [branchRatio, setBranchRatio] = useState<number>(() => {
     try {
-      // v2 key: the old default left a dead black void above the
-      // Sync button on phone; stacked lanes need a taller share.
-      const raw = window.localStorage.getItem("sync-drawer-branch-ratio-v2");
+      // v3 key: single-lane view needs less height than the old
+      // stacked lanes; half the modules area each by default.
+      const raw = window.localStorage.getItem("sync-drawer-branch-ratio-v3");
       const parsed = raw === null ? NaN : Number(raw);
       return Number.isFinite(parsed) && parsed >= 0.1 && parsed <= 0.9
         ? parsed
-        : 0.58;
+        : 0.5;
     } catch {
-      return 0.58;
+      return 0.5;
     }
   });
   const persistBranchRatio = (ratio: number) => {
     try {
-      window.localStorage.setItem("sync-drawer-branch-ratio-v2", String(ratio));
+      window.localStorage.setItem("sync-drawer-branch-ratio-v3", String(ratio));
     } catch {
       // Per-device persistence is best-effort; the drag still works.
     }
@@ -11244,8 +11216,8 @@ function SyncDrawer({
     return clampBranchRatio((clientY - box.top) / box.height, box.height);
   };
 
-  // While open, publish the drawer's actual pixel width (88vw on
-  // phone, content-sized on desktop — the same value the drawer
+  // While open, publish the drawer's actual pixel width (25vw,
+  // 220px minimum — the same value the drawer
   // element renders at) so App can shrink
   // the app UI by the equivalent factor, scale = remaining width /
   // viewport width (Dayne, 2026-12-25): proportional shrink with
@@ -11262,7 +11234,8 @@ function SyncDrawer({
         viewportPx > 0 ? (viewportPx - effectiveDrawerPx) / viewportPx : 1,
     });
   }, [open, drawerPx, viewportPx, onLayoutChange]);
-  const [moduleTab, setModuleTab] = useState<SyncModuleTab>("branches");
+  const [moduleMode, setModuleMode] = useState<SyncModuleMode>("branches");
+  const [syncSide, setSyncSide] = useState<SyncSide>("pub");
   // Which module's faint-ⓘ info panel is open (one at a time).
   const [openInfo, setOpenInfo] = useState<string | null>(null);
   const toggleInfo = (key: string) =>
@@ -11331,17 +11304,26 @@ function SyncDrawer({
 
   return (
     <>
-      {/* The git tab itself: vertical, left edge, always one tap away.
-          It is an overlay on the pulled 💞 code — every sync verifies
-          it is still here afterwards (stage 6). */}
+      {/* The git tab itself: vertical, always one tap away, and it
+          TOGGLES the drawer — there is no close × in the drawer
+          (Dayne, 2026-12-26); while open the tab rides the
+          drawer's right edge so the same tap closes it. It is an
+          overlay on the pulled 💞 code — every sync verifies it is
+          still here afterwards (stage 6). */}
       <button
         type="button"
-        aria-label="Open sync drawer — multi-stage sync: Riss's Muse pushes 💞 code to rissaann139/us, then diff, comparison, pull into 💞🐦🚧, git tab overlay retained"
+        aria-label={
+          open
+            ? "Close sync drawer"
+            : "Open sync drawer — multi-stage sync: Riss's Muse pushes 💞 code to rissaann139/us, then diff, comparison, pull into 💞🐦🚧, git tab overlay retained"
+        }
         aria-haspopup="dialog"
         aria-expanded={open}
-        onClick={() => setOpen(true)}
-        className="fixed left-0 top-1/2 z-[60] flex -translate-y-1/2 flex-col items-center gap-1.5 rounded-r-2xl border-2 border-l-0 px-1.5 py-3 font-bold shadow-[0_10px_30px_rgba(0,0,0,0.55)]"
+        onClick={() => setOpen((prev) => !prev)}
+        className="fixed top-1/2 z-[80] flex -translate-y-1/2 flex-col items-center gap-1.5 rounded-r-2xl border-2 border-l-0 px-1.5 py-3 font-bold shadow-[0_10px_30px_rgba(0,0,0,0.55)]"
         style={{
+          left: open ? drawerWidth : 0,
+          transition: "left 250ms ease",
           borderColor: "#ff8a00",
           background: "linear-gradient(180deg, #2a1503, var(--surface))",
           color: "#ffb066",
@@ -11382,23 +11364,16 @@ function SyncDrawer({
               transition: "width 250ms ease",
             }}
           >
-            {/* No drawer title, no border/pill: the three centred
-                version/status lines are the top section, inset so
-                pub/dev don't hug the left edge and ℹ️ clears the
-                right border, with the close × pinned top-right —
-                never stranded above the Sync button where a sloppy
-                tap could trigger a sync (Dayne, 2026-12-26). The
+            {/* No drawer title, no border/pill, no close × (the SYNC
+                tab toggles the drawer — Dayne, 2026-12-26): the
+                three centred version/status lines are the top
+                section, inset from both edges, wrapping at segment
+                boundaries in the narrow sidebar. The
                 branch/commits module sits immediately underneath. */}
             <div className="px-2 pb-1.5 pt-safe">
-              <div className="flex items-start gap-1 pt-2">
-                <div className="min-w-0 flex-1">
+              <div className="pt-2">
                   {data ? (
-                    <SyncVersionLines
-                      data={data}
-                      onMeasure={(width) =>
-                        setLinesWidth((prev) => (prev === width ? prev : width))
-                      }
-                    />
+                    <SyncVersionLines data={data} />
                   ) : state.isError ? (
                     <div>
                       <p className="text-sm font-semibold text-[var(--accent-red)]">
@@ -11418,16 +11393,6 @@ function SyncDrawer({
                       Loading sync state…
                     </p>
                   )}
-                </div>
-                <button
-                  type="button"
-                  aria-label="Close sync drawer"
-                  title="Close sync drawer"
-                  onClick={() => setOpen(false)}
-                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface)] text-[var(--dim)]"
-                >
-                  <X size={17} aria-hidden="true" />
-                </button>
               </div>
             </div>
 
@@ -11441,13 +11406,13 @@ function SyncDrawer({
               {data && (
                 <>
                   {/* Branch/commits module immediately under the
-                      lines: NO border, NO padding, NO title, NO ⓘ
-                      (Dayne, 2026-12-25). The 3 tab buttons span
-                      the drawer's full width, 0 left/right padding,
-                      edge to edge; lane/commit content below keeps
-                      only minimal px-2 so text doesn't touch the
-                      drawer edges, and scrolls inside the module's
-                      share of the height. */}
+                      lines. Its title bar carries the toggles
+                      (Dayne, 2026-12-26 redesign): ‹ › arrows flip
+                      between 💞 pub and 🐦 dev — one side at a time,
+                      full drawer width — and a Branches | Commits
+                      toggle switches mode. Arrows disable at the
+                      ends (‹ on pub, › on dev). No close × here;
+                      the SYNC tab toggles the drawer. */}
                   <section
                     aria-label="Branches and history"
                     data-sync-module="branches"
@@ -11462,150 +11427,158 @@ function SyncDrawer({
                         : { flexGrow: 0, flexShrink: 0, flexBasis: "auto" }
                     }
                   >
-                    {/* Accordion segment 1 header (Dayne, 2026-12-26):
-                        tap to collapse/expand branches & commits,
-                        independently of segment 2. The drawer close
-                        × is pinned top-right in the header above. */}
-                    <div className="flex shrink-0 items-stretch border-y border-[var(--border)] bg-[var(--surface-2)]">
-                      <button
-                        type="button"
-                        aria-expanded={branchesOpen}
-                        aria-controls="sync-segment-branches"
-                        aria-label={
-                          branchesOpen
-                            ? "Collapse branches and commits segment"
-                            : "Expand branches and commits segment"
-                        }
-                        onClick={toggleBranches}
-                        className="flex h-9 min-h-0 min-w-0 flex-1 items-center gap-2 px-2.5 py-0 text-left text-xs font-bold leading-none text-[#ffb066]"
+                    <div className="shrink-0 border-y border-[var(--border)] bg-[var(--surface-2)]">
+                      <div className="flex items-stretch">
+                        <button
+                          type="button"
+                          aria-label="Show 💞 pub side"
+                          disabled={syncSide === "pub"}
+                          onClick={() => setSyncSide("pub")}
+                          className="flex w-8 shrink-0 items-center justify-center text-[#ffb066] disabled:opacity-25"
+                        >
+                          <ChevronLeft size={17} aria-hidden="true" />
+                        </button>
+                        <p
+                          aria-live="polite"
+                          className="flex min-w-0 flex-1 items-center justify-center gap-1.5 whitespace-nowrap text-xs font-bold leading-none text-[#ffb066]"
+                        >
+                          <GitBranch size={13} aria-hidden="true" className="shrink-0" />
+                          {syncSide === "pub" ? "💞 pub" : "🐦 dev"}
+                          <span className="font-semibold text-[var(--dim)]">
+                            · {moduleMode === "branches" ? "Branches" : "Commits"}
+                          </span>
+                        </p>
+                        <button
+                          type="button"
+                          aria-label="Show 🐦 dev side"
+                          disabled={syncSide === "dev"}
+                          onClick={() => setSyncSide("dev")}
+                          className="flex w-8 shrink-0 items-center justify-center text-[#ffb066] disabled:opacity-25"
+                        >
+                          <ChevronRight size={17} aria-hidden="true" />
+                        </button>
+                        <button
+                          type="button"
+                          aria-expanded={branchesOpen}
+                          aria-controls="sync-segment-branches"
+                          aria-label={
+                            branchesOpen
+                              ? "Collapse branches and commits segment"
+                              : "Expand branches and commits segment"
+                          }
+                          onClick={toggleBranches}
+                          className="flex w-8 shrink-0 items-center justify-center text-[var(--dim)]"
+                        >
+                          {branchesOpen ? (
+                            <ChevronUp size={15} aria-hidden="true" />
+                          ) : (
+                            <ChevronDown size={15} aria-hidden="true" />
+                          )}
+                        </button>
+                      </div>
+                      <div
+                        className="flex w-full px-0"
+                        role="group"
+                        aria-label="Branches or commits"
                       >
-                        <GitBranch size={14} aria-hidden="true" className="shrink-0" />
-                        <span className="min-w-0 flex-1 truncate">
-                          Branches &amp; commits
-                        </span>
-                        {branchesOpen ? (
-                          <ChevronUp size={15} aria-hidden="true" className="shrink-0" />
-                        ) : (
-                          <ChevronDown size={15} aria-hidden="true" className="shrink-0" />
-                        )}
-                      </button>
+                        {(
+                          [
+                            { key: "branches", label: "Branches" },
+                            { key: "commits", label: "Commits" },
+                          ] as { key: SyncModuleMode; label: string }[]
+                        ).map((mode) => (
+                          <button
+                            key={mode.key}
+                            type="button"
+                            aria-pressed={moduleMode === mode.key}
+                            aria-label={`${mode.label} — ${syncSide === "pub" ? "💞 pub" : "🐦 dev"}`}
+                            onClick={() => setModuleMode(mode.key)}
+                            className="h-8 min-h-0 min-w-0 flex-1 whitespace-nowrap px-0 py-0 text-[11px] font-bold leading-none"
+                            style={{
+                              background:
+                                moduleMode === mode.key ? "#ff8a00" : "transparent",
+                              color:
+                                moduleMode === mode.key ? "#1a0d00" : "var(--dim)",
+                            }}
+                          >
+                            {mode.label}
+                          </button>
+                        ))}
+                      </div>
                     </div>
                     {branchesOpen && (
-                      <>
-                    <div
-                      id="sync-segment-branches"
-                      className="flex w-full shrink-0 px-0"
-                      role="group"
-                      aria-label="Branches and history views"
-                    >
-                      {(
-                        [
-                          { key: "branches", label: "Branches", aria: "Branch navigator" },
-                          { key: "pub", label: "💞 commits", aria: `Pub commit history, ${data.repo.fullName}` },
-                          { key: "fork", label: "🐦 commits", aria: `Fork history, ${data.forkRepo.fullName}` },
-                        ] as { key: SyncModuleTab; label: string; aria: string }[]
-                      ).map((tab) => (
-                        <button
-                          key={tab.key}
-                          type="button"
-                          aria-pressed={moduleTab === tab.key}
-                          aria-label={tab.aria}
-                          onClick={() => setModuleTab(tab.key)}
-                          className="h-8 min-h-0 min-w-0 flex-1 whitespace-nowrap px-0 py-0 text-[11px] font-bold leading-none min-[700px]:text-xs"
-                          style={{
-                            background:
-                              moduleTab === tab.key ? "#ff8a00" : "transparent",
-                            color:
-                              moduleTab === tab.key ? "#1a0d00" : "var(--dim)",
-                          }}
-                        >
-                          {tab.label}
-                        </button>
-                      ))}
-                    </div>
-
-                    <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2 pt-2">
-                    {moduleTab === "branches" && (
-                      <div>
-                        {/* No connector banner when up to date — the
-                            header lines already state it, and repeating
-                            it wasted height (Dayne, 2026-12-26). The
-                            warning shows only when behind or unknown. */}
-                        {data.behindBy !== 0 && (
-                          <p
-                            className="mb-3 whitespace-nowrap rounded-xl border border-dashed border-[#ff8a00]/60 px-1.5 py-2 text-center text-[11px] leading-relaxed text-[var(--dim)]"
-                            title={
-                              data.behindBy === null
-                                ? "Behind unknown — last pulled isn't in the fetched window, or the lanes diverged"
-                                : undefined
-                            }
-                          >
-                            💞 pub{" "}
-                            <code className="font-bold text-[var(--text)]">
-                              {data.lastPulledSha.slice(0, 7)}
-                            </code>{" "}
-                            ┄▶ 🐦 dev ·{" "}
-                            {data.behindBy !== null ? (
-                              <strong className="text-[#ffb066]">
-                                ⚠️ {data.behindBy} behind
-                              </strong>
+                      <div
+                        id="sync-segment-branches"
+                        className="min-h-0 flex-1 overflow-y-auto px-2 pb-2 pt-2"
+                      >
+                        <div key={`${syncSide}-${moduleMode}`} className="panel-in">
+                          {/* No connector banner when up to date — the
+                              header lines already state it. The warning
+                              shows only when behind or unknown. */}
+                          {data.behindBy !== 0 && (
+                            <p
+                              className="mb-3 rounded-xl border border-dashed border-[#ff8a00]/60 px-1.5 py-2 text-center text-[11px] leading-relaxed text-[var(--dim)]"
+                              title={
+                                data.behindBy === null
+                                  ? "Behind unknown — last pulled isn't in the fetched window, or the lanes diverged"
+                                  : undefined
+                              }
+                            >
+                              💞 pub{" "}
+                              <code className="font-bold text-[var(--text)]">
+                                {data.lastPulledSha.slice(0, 7)}
+                              </code>{" "}
+                              ┄▶ 🐦 dev ·{" "}
+                              {data.behindBy !== null ? (
+                                <strong className="text-[#ffb066]">
+                                  ⚠️ {data.behindBy} behind
+                                </strong>
+                              ) : (
+                                <strong className="text-[#ffb066]">
+                                  ⚠️ behind unknown
+                                </strong>
+                              )}
+                            </p>
+                          )}
+                          {moduleMode === "branches" ? (
+                            syncSide === "pub" ? (
+                              <SyncBranchLane
+                                title="💞 pub"
+                                repo={data.repo}
+                                color={PERSON_COLOR.riss}
+                                markSha={data.lastPulledSha}
+                                markLabel="last pulled"
+                                onShowAll={() => setModuleMode("commits")}
+                                showAllLabel="commits"
+                              />
                             ) : (
-                              <strong className="text-[#ffb066]">
-                                ⚠️ behind unknown
-                              </strong>
-                            )}
-                          </p>
-                        )}
-                        {/* Lanes stack pub above dev on phone so commit
-                            messages get the full drawer width; side by
-                            side only where there's room (≥641px). */}
-                        <div className="relative grid grid-cols-1 items-start gap-4 min-[641px]:grid-cols-2 min-[641px]:gap-3">
-                          {/* Dashed divider between the two lanes. */}
-                          <span
-                            aria-hidden="true"
-                            className="absolute inset-y-0 left-1/2 hidden -translate-x-1/2 border-l border-dashed border-[var(--border)] min-[641px]:block"
-                          />
-                          <SyncBranchLane
-                            title="💞 pub"
-                            repo={data.repo}
-                            color={PERSON_COLOR.riss}
-                            markSha={data.lastPulledSha}
-                            markLabel="last pulled"
-                            onShowAll={() => setModuleTab("pub")}
-                            showAllLabel="💞 tab"
-                          />
-                          <SyncBranchLane
-                            title="🐦 dev"
-                            repo={data.forkRepo}
-                            color="#ff8a00"
-                            markSha={null}
-                            markLabel=""
-                            onShowAll={() => setModuleTab("fork")}
-                            showAllLabel="🐦 tab"
-                          />
+                              <SyncBranchLane
+                                title="🐦 dev"
+                                repo={data.forkRepo}
+                                color="#ff8a00"
+                                markSha={null}
+                                markLabel=""
+                                onShowAll={() => setModuleMode("commits")}
+                                showAllLabel="commits"
+                              />
+                            )
+                          ) : syncSide === "pub" ? (
+                            <SyncCommitList
+                              repo={data.repo}
+                              markSha={data.lastPulledSha}
+                              markLabel="💞🐦🚧 last pulled"
+                              emptyText={`No repo commits to show — the GitHub fetch didn't land, and this drawer never invents them. Last pulled: ${data.lastPulledSha.slice(0, 7)}.`}
+                            />
+                          ) : (
+                            <SyncCommitList
+                              repo={data.forkRepo}
+                              markSha={data.forkRepo.headSha}
+                              markLabel="🐦 HEAD"
+                              emptyText="No fork commits to show yet — push pending, or the GitHub fetch didn't land. Nothing is invented here."
+                            />
+                          )}
                         </div>
                       </div>
-                    )}
-
-                    {moduleTab === "pub" && (
-                      <SyncCommitList
-                        repo={data.repo}
-                        markSha={data.lastPulledSha}
-                        markLabel="💞🐦🚧 last pulled"
-                        emptyText={`No repo commits to show — the GitHub fetch didn't land, and this drawer never invents them. Last pulled: ${data.lastPulledSha.slice(0, 7)}.`}
-                      />
-                    )}
-
-                    {moduleTab === "fork" && (
-                      <SyncCommitList
-                        repo={data.forkRepo}
-                        markSha={data.forkRepo.headSha}
-                        markLabel="🐦 HEAD"
-                        emptyText="No fork commits to show yet — push pending, or the GitHub fetch didn't land. Nothing is invented here."
-                      />
-                    )}
-                    </div>
-                      </>
                     )}
                   </section>
                   {/* Draggable line spacer (Dayne, 2026-12-25):
@@ -11755,7 +11728,7 @@ function SyncDrawer({
                         type="button"
                         disabled={!data.canSync || syncing || pull.isPending}
                         onClick={() => pull.mutate()}
-                        className="flex h-8 min-h-0 w-full items-center justify-center gap-2 whitespace-nowrap border-b border-[var(--border)] px-0 py-0 text-sm font-bold leading-none text-[var(--text)] disabled:cursor-not-allowed disabled:opacity-50"
+                        className="flex h-8 min-h-0 w-full items-center justify-center gap-1.5 whitespace-nowrap border-b border-[var(--border)] px-1 py-0 text-xs font-bold leading-none text-[var(--text)] disabled:cursor-not-allowed disabled:opacity-50"
                         style={{
                           background:
                             "linear-gradient(90deg, var(--surface-2), #3d0a1f 55%, var(--surface-2))",
@@ -11873,18 +11846,19 @@ function SyncDrawer({
                       <div className="mt-2 grid grid-cols-4 gap-1.5" role="group" aria-label="Filter sync log">
                         {(
                           [
-                            { key: "all", label: "all" },
-                            { key: "open", label: "open" },
-                            { key: "done", label: "done" },
-                            { key: "failed", label: "failed" },
+                            { key: "all", label: "All" },
+                            { key: "open", label: "Open" },
+                            { key: "done", label: "Done" },
+                            { key: "failed", label: "Fail" },
                           ] as { key: SyncLogFilter; label: string }[]
                         ).map((filter) => (
                           <button
                             key={filter.key}
                             type="button"
                             aria-pressed={logFilter === filter.key}
+                            aria-label={`Filter sync log: ${filter.key} · ${logCounts[filter.key]}`}
                             onClick={() => setLogFilter(filter.key)}
-                            className="min-w-0 whitespace-nowrap rounded-full border px-1 py-1 text-[11px] font-bold capitalize"
+                            className="min-w-0 whitespace-nowrap rounded-full border px-0.5 py-1 text-[10px] font-bold"
                             style={{
                               borderColor:
                                 logFilter === filter.key ? "#ff8a00" : "var(--border)",
@@ -11901,7 +11875,7 @@ function SyncDrawer({
                                   : 1,
                             }}
                           >
-                            {filter.label} · {logCounts[filter.key]}
+                            {filter.label}·{logCounts[filter.key]}
                           </button>
                         ))}
                       </div>

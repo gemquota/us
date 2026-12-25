@@ -22,6 +22,22 @@ snapshot of the lines ages by a commit.
 
 ## vD:0.1.0-1 — 25-12-2026 · dev 🐦
 
+- Drawer title-bar toggles, pub/dev flip, 25% sidebar (Dayne,
+  26-12-2026 redesign, superseding the 88% phone drawer and
+  top-right × below): segment 1's title bar carries a
+  Branches | Commits toggle and ‹ › arrows flipping between
+  💞 pub and 🐦 dev — one side at a time, full drawer width,
+  title bar showing current side + mode, arrows disabled at the
+  ends. No close × anywhere; the SYNC tab toggles the drawer and
+  rides its edge while open. The sidebar is 25% of viewport
+  width with a 220px minimum so toggles, wrapped version lines,
+  CTA and minicards stay usable on phone; the app behind scales
+  into the remaining width. Sync log minicards and filters are
+  compacted for the narrow width (All·n Open·n Done·n Fail·n in
+  one equal row); legacy trust fix, dark plum
+  "Sync latest 💞 → 🐦" CTA, no duplicate banner, accordion and
+  draggable divider retained.
+
 - Drawer review fixes (Dayne, 26-12-2026): legacy sync runs no
   longer contradict themselves — they read "✅ Synced · legacy"
   with a full muted hatched bar, no "1/6 stages", no stage dots

@@ -435,3 +435,25 @@
   first (793dcc0 expected), scan clean, fresh list_commits
   after; if approval pending, reported pending, not landed.
   Ledger act_768dbaa244dc3366.
+
+## Drawer redesign: title-bar toggles, 25% sidebar (2026-12-26 02:27 AEST)
+- Dayne superseded 88% mobile width, side-by-side lanes and
+  top-right × (that version pushed as 99a3325, fresh-verified).
+- Segment 1 title bar: ‹ › flip 💞 pub / 🐦 dev (one side at a
+  time, full width, arrows disabled at ends), Branches|Commits
+  toggle in the title bar, current side + mode shown, content
+  swaps with panel-in animation. No × anywhere; SYNC tab
+  toggles and rides drawer edge while open (backdrop/Escape
+  still close).
+- Sidebar 25vw, 220px minimum, 90vw cap; app scales to
+  remaining width. Version lines wrap at segment boundaries
+  centred (identity+version / hash+date+ℹ️), vA:/vD: +
+  dd/MM-hh:mm kept. Minicards/filters compacted (All·n Open·n
+  Done·n Fail·n one equal row, zero dimmed); legacy trust fix,
+  plum CTA, no banner, accordion + divider retained. Branch
+  ratio default 0.5 (v3 key).
+- Push: source-only snapshot to gemquota/us main, commit
+  "Drawer title-bar toggles, pub/dev flip, 25% sidebar,
+  simplified minicards", fresh HEAD check first (99a3325
+  expected), scan clean, fresh list_commits after. Ledger
+  act_768dbaa244dc3366.
