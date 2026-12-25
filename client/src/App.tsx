@@ -7068,8 +7068,7 @@ function AddedSections({ board, invalidate }: { board: Board; invalidate: () => 
 /* ---------------- studio: edit the space ---------------- */
 
 /* ---------------- About / Inbox / Log ----------------
-   Reached from the small transparent links at the bottom of the Space
-   (rarely accessed, so deliberately not omnipresent). About retains
+   Reached from the More sheet at the top of the Space. About retains
    everything about how the
    Space works — functionality, locked processes, application messages and
    system messages — each section minimisable. Important system messages
@@ -7251,7 +7250,7 @@ function AboutPage({
             Under your names, scored from every posted project — effort, time and cute or loving
             touches lift it; long waits and rushed pieces let it slip, and it eases down while a
             turn sits past 12 hours. Bonus projects can top it up too, and it can spill past
-            full when you're really showing up for each other. The Score chart (in the Menu, and
+            full when you're really showing up for each other. The Score chart (under Us at the top, and
             linked under the metre on Home) explains points won and lost. Playful, never a verdict.
           </AboutFact>
           <AboutFact title="Bonus projects 📁">
@@ -7284,16 +7283,15 @@ function AboutPage({
             help, drawing pad, animation creator (onion skin, blank and copied frames, undo/redo,
             text, emoji and clip art, eraser, AI frame-by-frame — as many frames as you want),
             card maker, limerick maker, scrapbook collage studio, Roast Studio and the mini book
-            maker. Anything you make can become your turn piece. The Studio button at the top
-            opens the top of Studio, and the circled ∨ on its right side expands a menu of every
-            studio application to jump straight to; the Development button beside it works the
-            same way for every part of Development. The Menu holds the Development sub-menu,
-            plus the Score chart and past projects.
+            maker. Anything you make can become your turn piece. Make at the top opens your
+            pieces (all, Rissa's or Dayne's) and every studio maker in one grid; Us holds the
+            notice board, Therapist, the Score chart and past projects; Dev holds every part
+            of Development; More holds Inbox, Log, About and the home-screen installer.
           </AboutFact>
           <AboutFact title="Drafts and past projects">
             Whatever you're mid-making autosaves as your own private draft, with a Save draft
             button to keep a snapshot. Past projects for each of you — posted pieces and past
-            drafts — live in the Menu up top; only the maker can restore or delete their drafts.
+            drafts — live under Us up top; only the maker can restore or delete their drafts.
           </AboutFact>
           <AboutFact title="Help that learns">
             The Help button suggests ideas for your turn, learning separately for each of you from
@@ -7467,7 +7465,7 @@ function AboutPage({
             It's your turn (including what your partner just posted), a cheeky reminder level, a
             nudge alarm rung for you, and a reminder alarm that came due for you are retained in
             your inbox until you read or archive them — even if the banner has long gone. Your
-            unread count shows on the little Inbox link at the bottom of the Space and here in About.
+            unread count shows on More at the top of the Space and here in About.
           </AboutFact>
           <AboutFact title="Worth knowing → Inbox, marked info">
             Your partner reacting to your project, commenting under a note, or setting a
@@ -7501,7 +7499,7 @@ function AboutPage({
         onToggle={toggle}
       >
         <p className="text-sm leading-relaxed text-[var(--dim)]">
-          All log information is kept in one specified place: the Log, linked at the bottom of the Space.
+          All log information is kept in one specified place: the Log, under More at the top of the Space.
           Pieces posted and reactions, comments under notes (posted, edited and deleted),
           notices pinned, ticked, reopened and taken down, reminder
           alarms set, cleared, snoozed, dismissed, fired and delivered, nudge alarms sent,
@@ -8491,9 +8489,9 @@ function Development({
       </h2>
       <p className="mt-1 text-sm text-[var(--dim)]">
         Edit the Space itself — either of you, as yourself, anytime, turn or not. Create and change themes and fonts, restyle it, rename sections,
-        add prompts and sections, and add tools in the Studio tab. How it all works, the locked
+        add prompts and sections, and add tools under Make. How it all works, the locked
         processes and every message it sends are kept in About — About, Inbox and Log
-        sit as small links at the very bottom of the Space, out of the way until needed.
+        live under More at the top of the Space.
       </p>
 
       <form
@@ -10258,21 +10256,32 @@ function CreationCheer({ me }: { me: Person }) {
 
 /* ---------------- app ---------------- */
 
-/* The Space is tabbed, not one long scroll: Home (turn + last project +
-   composer), pieces, notices, Studio, Development and therapist in the
-   main top section. Studio and Development are split buttons: tapping
-   the button itself goes to the top of that page, and the circled ∨ on
-   its right side expands a menu listing every component of that page
-   to jump straight to. The Menu top-left is the main menu, a drop-down
-   holding a Development sub-menu for editing the Space itself, the
-   Score chart (also linked under the love metre on Home) and past
-   projects — no extra Studio button in there.
-   Inbox, Log and
-   About are rarely accessed, so they live as small minimised
-   transparent links at the bottom of the Space instead of in the menu.
-   Panels stay mounted while hidden so in-progress work in any of them
-   is never lost by switching tabs. */
+/* The Space is tabbed, not one long scroll, under five top tabs in
+   one row (Dayne, 2026-12-26): Home · Make · Us · Dev · More. Home
+   goes straight home; Make / Us / Dev / More each open a sheet under
+   the tab bar — Make is a 3×4 grid (pieces row, then the Studio 3×3
+   makers), Us holds Notes, Therapist, the Score chart and past
+   projects, Dev holds the Development items once, More holds Inbox,
+   Log, About and the home-screen installer. No split ∨ buttons, no
+   Menu dropdown, no footer links; every destination is ≤2 taps. The
+   SYNC drawer is separate — its own left-edge tab, untouched by this
+   menu. Panels stay mounted while hidden so in-progress work in any
+   of them is never lost by switching tabs. */
 type SpaceTab = "home" | "pieces" | "projects" | "notices" | "create" | "therapist" | "studio" | MenuPage;
+type ParentTab = "home" | "make" | "us" | "dev" | "more";
+/* Which top tab a section belongs to, so the tab bar highlights the
+   parent of wherever you are (a maker → Make, Notes/Therapist → Us,
+   a Development item → Dev, Inbox/Log/About → More). */
+const parentOfTab = (tab: SpaceTab): ParentTab =>
+  tab === "home"
+    ? "home"
+    : tab === "pieces" || tab === "create"
+      ? "make"
+      : tab === "studio"
+        ? "dev"
+        : tab === "inbox" || tab === "log" || tab === "about"
+          ? "more"
+          : "us";
 type CreateTab = "tools" | "collage" | "roasts";
 type MakerTab = "tune" | "words" | "animation" | "card" | "limerick" | "book" | "ours";
 
@@ -11973,29 +11982,25 @@ export function App() {
     return () => observer.disconnect();
   }, []);
   const [activeTab, setActiveTab] = useState<SpaceTab>("home");
-  const [menuOpen, setMenuOpen] = useState(false);
-  const [developmentSubmenuOpen, setDevelopmentSubmenuOpen] = useState(false);
-  // Studio and Development in the main top section are split buttons:
-  // the button itself goes to the top of that page; the circled ∨ on
-  // its right side expands a menu of every component to jump straight
-  // to. lastMaker remembers which maker was opened last so the Studio
-  // menu can highlight it.
-  const [topStudioOpen, setTopStudioOpen] = useState(false);
-  const [topDevelopmentOpen, setTopDevelopmentOpen] = useState(false);
-  // An open split-button menu closes on an outside tap or Escape.
+  // Home · Make · Us · Dev · More (Dayne, 2026-12-26): Home goes
+  // straight home, the other four open a sheet under the tab bar.
+  // activeParent highlights the top tab the current section belongs
+  // to; piecesFilter is the author filter chosen in Make's pieces
+  // row (all / Rissa's / Dayne's). lastMaker remembers which maker
+  // was opened last so the Make sheet can mark it.
+  const [activeParent, setActiveParent] = useState<ParentTab>("home");
+  const [openSheet, setOpenSheet] = useState<Exclude<ParentTab, "home"> | null>(null);
+  const [piecesFilter, setPiecesFilter] = useState<"all" | Person>("all");
+  // An open sheet closes on an outside tap or Escape.
   useEffect(() => {
-    if (!topStudioOpen && !topDevelopmentOpen) return;
+    if (!openSheet) return;
     const onPointerDown = (e: PointerEvent) => {
-      if (!(e.target as Element).closest("[data-tab-split]")) {
-        setTopStudioOpen(false);
-        setTopDevelopmentOpen(false);
+      if (!(e.target as Element).closest("[data-nav-sheet]")) {
+        setOpenSheet(null);
       }
     };
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        setTopStudioOpen(false);
-        setTopDevelopmentOpen(false);
-      }
+      if (e.key === "Escape") setOpenSheet(null);
     };
     document.addEventListener("pointerdown", onPointerDown);
     document.addEventListener("keydown", onKeyDown);
@@ -12003,7 +12008,7 @@ export function App() {
       document.removeEventListener("pointerdown", onPointerDown);
       document.removeEventListener("keydown", onKeyDown);
     };
-  }, [topStudioOpen, topDevelopmentOpen]);
+  }, [openSheet]);
   const [lastMaker, setLastMaker] = useState<MakerTab | null>(null);
   const [projectsPerson, setProjectsPerson] = useState<Person>("riss");
   const [confirmRestoreId, setConfirmRestoreId] = useState<number | null>(null);
@@ -12050,36 +12055,28 @@ export function App() {
   const turnKey = data ? `${data.turn}:${data.turnSince}` : "";
   const turnStarted = myTurn && startedTurnKey === turnKey;
 
-  const goTo = (tab: SpaceTab, create?: CreateTab) => {
-    setTopStudioOpen(false);
-    setTopDevelopmentOpen(false);
+  const goTo = (tab: SpaceTab, create?: CreateTab, parent?: ParentTab) => {
+    setOpenSheet(null);
     setActiveTab(tab);
+    setActiveParent(parent ?? parentOfTab(tab));
     if (create) setCreateTab(create);
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     window.scrollTo({ top: 0, behavior: reduced ? "auto" : "smooth" });
   };
 
-  // The main part of a split tab button goes to the top of that page:
-  // for Studio that is the Tools section with its first maker, not
-  // whichever component was opened last (the circled ∨ menu is for
-  // jumping straight to a component). Work in progress stays mounted
-  // and in drafts, so nothing is lost by landing at the top.
-  const goToTabTop = (tab: SpaceTab) => {
-    if (tab === "create") {
-      setLastMaker("tune");
-      setToolRequest({ tool: "tune", nonce: Date.now() });
-      goTo("create", "tools");
-    } else {
-      goTo(tab);
-    }
+  // A top tab tap: Home goes straight home; Make / Us / Dev / More
+  // toggle their sheet under the tab bar.
+  const onParentTab = (tab: ParentTab) => {
+    if (tab === "home") goTo("home");
+    else setOpenSheet((open) => (open === tab ? null : tab));
   };
 
   // Development sub-menu entries that live inside the Development panel
   // navigate straight to that component.
   const goToDevelopmentSection = (target: string) => {
-    setTopStudioOpen(false);
-    setTopDevelopmentOpen(false);
+    setOpenSheet(null);
     setActiveTab("studio");
+    setActiveParent("dev");
     window.setTimeout(() => {
       const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       document
@@ -12091,9 +12088,11 @@ export function App() {
   // Cheeky reminder ladder and Locked processes live in About; the
   // Development menu jumps straight to those sections there.
   const goToAboutSection = (target: string) => {
-    setTopStudioOpen(false);
-    setTopDevelopmentOpen(false);
+    setOpenSheet(null);
     setActiveTab("about");
+    // Reached from the Dev sheet, so Dev stays the highlighted tab
+    // even though About itself lives under More.
+    setActiveParent("dev");
     window.setTimeout(() => {
       const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       document
@@ -12654,19 +12653,27 @@ export function App() {
   const noticesTitle = data?.settings.noticesTitle ?? "Notice board";
   const toolsTitle = data?.settings.toolsTitle ?? "Tools";
   const openNotices = data ? data.notices.filter((n) => !n.done).length : 0;
-  const tabs: Array<{
-    id: SpaceTab;
+  // The five top tabs, one row on phone and desktop alike. Badges:
+  // open notices on Us, inbox unread on More (no total-pieces count).
+  const parentTabs: Array<{
+    id: ParentTab;
     label: string;
     icon: typeof House;
     badge?: number;
+    badgeNoun?: string;
   }> = [
     { id: "home", label: "Home", icon: House },
-    { id: "pieces", label: piecesTitle, icon: Heart, badge: data?.pieces.length },
-    { id: "notices", label: noticesTitle, icon: Pin, badge: openNotices || undefined },
-    { id: "create", label: "Studio", icon: Palette },
-    { id: "studio", label: "Development", icon: SlidersHorizontal },
-    { id: "therapist", label: "Therapist", icon: HeartHandshake },
+    { id: "make", label: "Make", icon: Palette },
+    { id: "us", label: "Us", icon: Users, badge: openNotices || undefined, badgeNoun: "open notices" },
+    { id: "dev", label: "Dev", icon: SlidersHorizontal },
+    { id: "more", label: "More", icon: Menu, badge: data?.inboxUnread || undefined, badgeNoun: "unread" },
   ];
+  const piecesHeading =
+    piecesFilter === "all"
+      ? piecesTitle
+      : piecesFilter === "riss"
+        ? "Rissa's pieces"
+        : "Dayne's pieces";
   const activeTabLabel =
     activeTab === "projects"
       ? `${NAME[projectsPerson]}'s past projects`
@@ -12680,28 +12687,27 @@ export function App() {
               ? "Log"
               : activeTab === "score"
                 ? "Score chart"
-                : activeTab === "create"
-      ? createTab === "tools"
-        ? toolsTitle
-        : createTab === "collage"
-          ? "Scrapbook collages"
-          : "Roast Studio"
-      : (tabs.find((t) => t.id === activeTab)?.label ?? "Home");
-  // The Menu (top-left) is the main menu: a drop-down with a
-  // Development sub-menu for editing the Space itself, plus past
-  // projects. Studio lives only in the top tab bar (split button), so
-  // there is no redundant Studio button in here. Inbox, Log and About
-  // are not in here — they are the small transparent links at the
-  // bottom.
-  const closeMenu = () => {
-    setMenuOpen(false);
-    setDevelopmentSubmenuOpen(false);
-  };
+                : activeTab === "pieces"
+                  ? piecesHeading
+                  : activeTab === "notices"
+                    ? noticesTitle
+                    : activeTab === "therapist"
+                      ? "Therapist"
+                      : activeTab === "create"
+                        ? createTab === "tools"
+                          ? toolsTitle
+                          : createTab === "collage"
+                            ? "Scrapbook collages"
+                            : "Roast Studio"
+                        : "Home";
   type MenuItem = {
     label: string;
     desc: string;
     icon: typeof House;
     badge?: number;
+    badgeNoun?: string;
+    ariaLabel?: string;
+    active?: boolean;
     go: () => void;
   };
   // Every studio application, each jumping straight to that maker:
@@ -12713,15 +12719,16 @@ export function App() {
     desc: string;
     icon: typeof House;
     active: boolean;
+    tool?: MakerTab;
     go: () => void;
   }> = [
-    { label: "Tune maker", desc: "Piano, guitar & drums", icon: Music, active: makerActive("tune"), go: () => openMaker("tune") },
-    { label: "Words", desc: "Rhymes & thesaurus", icon: NotebookPen, active: makerActive("words"), go: () => openMaker("words") },
-    { label: "Animation", desc: "Frame-by-frame fun", icon: Film, active: makerActive("animation"), go: () => openMaker("animation") },
-    { label: "Card maker", desc: "Cards with stickers", icon: Mail, active: makerActive("card"), go: () => openMaker("card") },
-    { label: "Limerick", desc: "Five lines, AABBA", icon: ScrollText, active: makerActive("limerick"), go: () => openMaker("limerick") },
-    { label: "Mini book", desc: "Illustrated pages", icon: BookOpen, active: makerActive("book"), go: () => openMaker("book") },
-    { label: "Our tools", desc: "Tools you two made", icon: Wrench, active: makerActive("ours"), go: () => openMaker("ours") },
+    { label: "Tune maker", desc: "Piano, guitar & drums", icon: Music, active: makerActive("tune"), tool: "tune", go: () => openMaker("tune") },
+    { label: "Words", desc: "Rhymes & thesaurus", icon: NotebookPen, active: makerActive("words"), tool: "words", go: () => openMaker("words") },
+    { label: "Animation", desc: "Frame-by-frame fun", icon: Film, active: makerActive("animation"), tool: "animation", go: () => openMaker("animation") },
+    { label: "Card maker", desc: "Cards with stickers", icon: Mail, active: makerActive("card"), tool: "card", go: () => openMaker("card") },
+    { label: "Limerick", desc: "Five lines, AABBA", icon: ScrollText, active: makerActive("limerick"), tool: "limerick", go: () => openMaker("limerick") },
+    { label: "Mini book", desc: "Illustrated pages", icon: BookOpen, active: makerActive("book"), tool: "book", go: () => openMaker("book") },
+    { label: "Our tools", desc: "Tools you two made", icon: Wrench, active: makerActive("ours"), tool: "ours", go: () => openMaker("ours") },
     {
       label: "Collage",
       desc: "Scrapbook pages",
@@ -12737,9 +12744,9 @@ export function App() {
       go: () => goTo("create", "roasts"),
     },
   ];
-  // Development sub-menu: editing the Space itself. The Development
-  // row itself opens the top of Development; these jump straight to
-  // each part of it.
+  // Dev sheet items: editing the Space itself, listed once. The
+  // Development row above them opens the top of Development; these
+  // jump straight to each part of it.
   const developmentItems: MenuItem[] = [
     {
       label: "Look & words",
@@ -12795,6 +12802,7 @@ export function App() {
       label: "Riss's past projects",
       desc: `${data?.pieces.filter((piece) => piece.person === "riss").length ?? 0} posted · past drafts inside`,
       icon: History,
+      active: activeTab === "projects" && projectsPerson === "riss",
       go: () => {
         setProjectsPerson("riss");
         goTo("projects");
@@ -12804,10 +12812,60 @@ export function App() {
       label: "Dayne's past projects",
       desc: `${data?.pieces.filter((piece) => piece.person === "dayne").length ?? 0} posted · past drafts inside`,
       icon: History,
+      active: activeTab === "projects" && projectsPerson === "dayne",
       go: () => {
         setProjectsPerson("dayne");
         goTo("projects");
       },
+    },
+  ];
+  // Us sheet: the two of you — Notes, the locked Therapist, the
+  // Score chart and past projects.
+  const usItems: MenuItem[] = [
+    {
+      label: noticesTitle,
+      desc: "Notes, reminders & the bonus file",
+      icon: Pin,
+      badge: openNotices || undefined,
+      badgeNoun: "open",
+      active: activeTab === "notices",
+      go: () => goTo("notices"),
+    },
+    {
+      label: "Therapist 🔒",
+      desc: "Private & locked — solo therapy stays solo",
+      icon: HeartHandshake,
+      ariaLabel: "Therapist, private and locked",
+      active: activeTab === "therapist",
+      go: () => goTo("therapist"),
+    },
+    { ...scoreChartItem, active: activeTab === "score" },
+    ...projectItems,
+  ];
+  // More sheet: Inbox, Log, About (the installer sits under these).
+  const moreItems: MenuItem[] = [
+    {
+      label: "Inbox",
+      desc: "Important messages, kept until read",
+      icon: Inbox,
+      badge: data?.inboxUnread || undefined,
+      badgeNoun: "unread",
+      active: activeTab === "inbox",
+      go: () => goTo("inbox"),
+    },
+    {
+      label: "Log",
+      desc: "Everything shared, in one place",
+      icon: ScrollText,
+      active: activeTab === "log",
+      go: () => goTo("log"),
+    },
+    {
+      label: "About",
+      desc: "How the Space works & the locked rules",
+      icon: Info,
+      active: activeTab === "about",
+      go: () => goTo("about"),
     },
   ];
   const renderMenuItem = (item: MenuItem) => {
@@ -12817,12 +12875,18 @@ export function App() {
         key={item.label}
         type="button"
         role="menuitem"
-        aria-label={item.badge ? `${item.label}, ${item.badge} unread` : item.label}
+        aria-label={
+          item.badge
+            ? `${item.ariaLabel ?? item.label}, ${item.badge} ${item.badgeNoun ?? "unread"}`
+            : (item.ariaLabel ?? item.label)
+        }
+        aria-current={item.active ? "page" : undefined}
         onClick={() => {
-          closeMenu();
+          setOpenSheet(null);
           item.go();
         }}
         className="flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left"
+        style={item.active ? { background: "var(--surface-2)" } : undefined}
       >
         <span
           aria-hidden="true"
@@ -12843,75 +12907,6 @@ export function App() {
       </button>
     );
   };
-  // A Menu row with a sub-menu: the row itself opens that part of the
-  // Space; the circled chevron expands its sub-menu underneath.
-  const renderSubmenuRow = (row: {
-    label: string;
-    desc: string;
-    icon: typeof House;
-    active: boolean;
-    open: boolean;
-    toggleNoun: string;
-    controls: string;
-    onToggle: () => void;
-    go: () => void;
-  }) => {
-    const RowIcon = row.icon;
-    return (
-      <div className="flex items-stretch gap-1">
-        <button
-          type="button"
-          role="menuitem"
-          aria-label={`Open ${row.label}`}
-          onClick={() => {
-            closeMenu();
-            row.go();
-          }}
-          className="flex min-w-0 flex-1 items-center gap-3 rounded-xl px-2.5 py-2 text-left"
-          style={row.active ? { background: "var(--surface-2)" } : undefined}
-        >
-          <span
-            aria-hidden="true"
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[var(--border)] bg-black/50 text-[var(--accent)]"
-          >
-            <RowIcon size={18} />
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className="block truncate font-semibold leading-tight">{row.label}</span>
-            <span className="block text-xs leading-snug text-[var(--dim)]">{row.desc}</span>
-          </span>
-        </button>
-        <button
-          type="button"
-          aria-label={`${row.open ? "Hide" : "Show"} ${row.label} ${row.toggleNoun}`}
-          aria-expanded={row.open}
-          aria-controls={row.controls}
-          onClick={row.onToggle}
-          onKeyDown={(e) => {
-            if (e.key === "Escape") closeMenu();
-          }}
-          className="flex w-11 shrink-0 items-center justify-center rounded-xl border"
-          style={{
-            borderColor: row.open ? "var(--accent)" : "var(--border)",
-            background: row.open ? "var(--surface-2)" : "transparent",
-            color: "var(--accent)",
-          }}
-        >
-          <span
-            aria-hidden="true"
-            className="flex h-7 w-7 items-center justify-center rounded-full border-2 border-current"
-          >
-            <ChevronDown
-              size={15}
-              className={`transition-transform ${row.open ? "rotate-180" : ""}`}
-            />
-          </span>
-        </button>
-      </div>
-    );
-  };
-  const inMenuPage = ["projects", "score"].includes(activeTab);
-
   return (
     <div
       className="relative min-h-screen overflow-x-clip text-[var(--text)]"
@@ -12946,99 +12941,20 @@ export function App() {
           }}
         >
       <main className="relative mx-auto w-full min-w-0 max-w-2xl overflow-x-clip px-4 pb-32">
-        {/* App bar: the Menu button top-left (drop-down with the
-            Development sub-menu and past projects), where you are in
-            the middle,
-            whose turn it is on the right — then the tab bar. Sticky,
-            always one tap away. */}
+        {/* App bar: title + current section on the left, whose turn
+            it is on the right, then the five top tabs in one row —
+            Home · Make · Us · Dev · More (Dayne, 2026-12-26). Home
+            goes straight home; Make / Us / Dev / More open a sheet
+            under the tab bar. Sticky, always one tap away. */}
         <div className="sticky top-0 z-30 -mx-4 border-b border-[var(--border)]/70 bg-[var(--bg)]/92 px-4 pb-2 pt-safe backdrop-blur-md">
-          <div className="relative grid grid-cols-[auto_1fr_auto] items-center gap-2 pt-2">
-            <div className="relative">
-              <button
-                type="button"
-                aria-haspopup="menu"
-                aria-expanded={menuOpen}
-                aria-label="Menu"
-                onClick={() => (menuOpen ? closeMenu() : setMenuOpen(true))}
-                onKeyDown={(e) => {
-                  if (e.key === "Escape") closeMenu();
-                }}
-                className="inline-flex items-center gap-1.5 rounded-full border-2 py-1.5 pl-3.5 pr-1.5 text-sm font-bold shadow-[0_6px_24px_rgba(255,46,136,0.35)]"
-                style={{
-                  borderColor: "var(--accent)",
-                  background:
-                    menuOpen || inMenuPage
-                      ? "linear-gradient(90deg, var(--accent-red), var(--accent))"
-                      : "var(--surface-2)",
-                  color: menuOpen || inMenuPage ? "#fff" : "var(--text)",
-                }}
-              >
-                <Menu size={17} aria-hidden="true" /> Menu
-                <span
-                  aria-hidden="true"
-                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-2 border-current"
-                >
-                  <ChevronDown
-                    size={15}
-                    className={`transition-transform ${menuOpen ? "rotate-180" : ""}`}
-                  />
-                </span>
-              </button>
-              {menuOpen && (
-                <>
-                  <button
-                    type="button"
-                    aria-label="Close menu"
-                    onClick={closeMenu}
-                    className="fixed inset-0 z-40 cursor-default bg-black/40"
-                  />
-                  <div
-                    role="menu"
-                    aria-label="Menu options"
-                    className="panel-in absolute left-0 top-full z-50 mt-2 max-h-[calc(100dvh-10rem)] w-[min(88vw,340px)] overflow-y-auto rounded-2xl border-2 border-[var(--accent)] bg-[var(--surface)] p-2 shadow-[0_18px_50px_rgba(0,0,0,0.65)]"
-                  >
-                    {/* Development sub-menu: the row itself opens the
-                        top of Development; the circled chevron expands
-                        each part of editing the Space itself. */}
-                    {renderSubmenuRow({
-                      label: "Development",
-                      desc: "Edit the Space itself — look, prompts & sections",
-                      icon: SlidersHorizontal,
-                      active: activeTab === "studio",
-                      open: developmentSubmenuOpen,
-                      toggleNoun: "options",
-                      controls: "development-options-submenu",
-                      onToggle: () => setDevelopmentSubmenuOpen((open) => !open),
-                      go: () => goTo("studio"),
-                    })}
-                    {developmentSubmenuOpen && (
-                      <div
-                        id="development-options-submenu"
-                        role="group"
-                        aria-label="Development options"
-                        className="panel-in ml-5 mt-1 border-l border-[var(--border)] py-1 pl-2.5"
-                      >
-                        {developmentItems.map(renderMenuItem)}
-                      </div>
-                    )}
-                    <div className="my-1 border-t border-[var(--border)]" aria-hidden="true" />
-                    {renderMenuItem(scoreChartItem)}
-                    <div className="my-1 border-t border-[var(--border)]" aria-hidden="true" />
-                    {projectItems.map(renderMenuItem)}
-                    <div className="mt-1 border-t border-[var(--border)] px-2 pb-2">
-                      <HomeScreenInstaller />
-                    </div>
-                  </div>
-                </>
-              )}
-            </div>
-            <p className="min-w-0 text-center">
-              <span className="font-hand whitespace-nowrap text-xl font-bold leading-none sm:text-2xl">
+          <div className="flex items-center gap-2 pt-2">
+            <p className="flex min-w-0 flex-1 items-baseline gap-2">
+              <span className="font-hand shrink-0 whitespace-nowrap text-xl font-bold leading-none sm:text-2xl">
                 <span style={{ color: PERSON_COLOR.riss }}>Riss</span>
                 <Heart size={14} className="mx-1 inline text-[var(--accent-red)]" fill="currentColor" />
                 <span style={{ color: PERSON_COLOR.dayne }}>Dayne</span>
               </span>
-              <span className="block text-[11px] font-semibold uppercase tracking-widest text-[var(--dim)]">
+              <span className="min-w-0 truncate text-[11px] font-semibold uppercase tracking-widest text-[var(--dim)]">
                 {activeTabLabel}
               </span>
             </p>
@@ -13046,7 +12962,7 @@ export function App() {
               <span
                 role="status"
                 aria-label={myTurn ? `Your turn, ${NAME[data.me]}` : `${NAME[data.turn]}'s turn`}
-                className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1.5 text-xs font-bold"
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1.5 text-xs font-bold"
                 style={{ borderColor: PERSON_COLOR[data.turn], color: PERSON_COLOR[data.turn] }}
               >
                 <span
@@ -13057,75 +12973,59 @@ export function App() {
                 {myTurn ? "Your turn" : NAME[data.turn]}
               </span>
             ) : (
-              <span aria-hidden="true" className="w-16" />
+              <span aria-hidden="true" className="w-16 shrink-0" />
             )}
-
           </div>
 
-          <nav
-            aria-label="Space sections"
-            role="tablist"
-            data-tab-split
-            className="mt-2 grid grid-cols-3 gap-1.5 rounded-2xl border border-[var(--border)] bg-[var(--surface)]/85 p-1.5 sm:grid-cols-6"
-            onKeyDown={(e) => {
-              if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
-              if ((e.target as Element).closest("[data-split-toggle]")) return;
-              const index = tabs.findIndex((t) => t.id === activeTab);
-              const next =
-                tabs[(index + (e.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length];
-              if (next) goToTabTop(next.id);
-            }}
-          >
-            {tabs.map((tab) => {
-              const Icon = tab.icon;
-              const active = activeTab === tab.id;
-              // Studio and Development are split buttons: the button
-              // itself goes to the top of that page; the circled ∨ on
-              // its right side expands a menu of every component.
-              const split =
-                tab.id === "create"
-                  ? {
-                      open: topStudioOpen,
-                      controls: "top-studio-components",
-                      toggle: () => {
-                        setTopDevelopmentOpen(false);
-                        setTopStudioOpen((open) => !open);
-                      },
-                    }
-                  : tab.id === "studio"
-                    ? {
-                        open: topDevelopmentOpen,
-                        controls: "top-development-components",
-                        toggle: () => {
-                          setTopStudioOpen(false);
-                          setTopDevelopmentOpen((open) => !open);
-                        },
-                      }
-                    : null;
-              return (
-                <div
-                  key={tab.id}
-                  className="relative flex min-w-0 items-center rounded-xl"
-                  style={{
-                    background: active
-                      ? "linear-gradient(90deg, var(--accent-red), var(--accent))"
-                      : "transparent",
-                    boxShadow: active ? "0 6px 20px rgba(255,46,136,0.35)" : undefined,
-                  }}
-                >
+          <div data-nav-sheet>
+            <nav
+              aria-label="Space sections"
+              role="tablist"
+              className="mt-2 grid grid-cols-5 gap-1.5 rounded-2xl border border-[var(--border)] bg-[var(--surface)]/85 p-1.5"
+              onKeyDown={(e) => {
+                if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+                const buttons = Array.from(
+                  e.currentTarget.querySelectorAll<HTMLButtonElement>("[data-parent-tab]"),
+                );
+                const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
+                if (index < 0) return;
+                e.preventDefault();
+                buttons[
+                  (index + (e.key === "ArrowRight" ? 1 : buttons.length - 1)) % buttons.length
+                ]?.focus();
+              }}
+            >
+              {parentTabs.map((tab) => {
+                const Icon = tab.icon;
+                const active = activeParent === tab.id;
+                const sheetOpen = tab.id !== "home" && openSheet === tab.id;
+                return (
                   <button
+                    key={tab.id}
                     type="button"
                     role="tab"
+                    data-parent-tab={tab.id}
                     aria-selected={active}
-                    aria-label={tab.label}
-                    onClick={() => goToTabTop(tab.id)}
-                    className="relative flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1.5 text-center text-xs font-bold leading-tight"
-                    style={{ color: active ? "#fff" : "var(--dim)" }}
+                    aria-label={
+                      tab.badge ? `${tab.label}, ${tab.badge} ${tab.badgeNoun}` : tab.label
+                    }
+                    aria-haspopup={tab.id === "home" ? undefined : "menu"}
+                    aria-expanded={tab.id === "home" ? undefined : sheetOpen}
+                    aria-controls={tab.id === "home" ? undefined : `nav-sheet-${tab.id}`}
+                    onClick={() => onParentTab(tab.id)}
+                    className="relative flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1.5 text-center text-xs font-bold leading-tight"
+                    style={{
+                      background: active
+                        ? "linear-gradient(90deg, var(--accent-red), var(--accent))"
+                        : sheetOpen
+                          ? "var(--surface-2)"
+                          : "transparent",
+                      color: active ? "#fff" : sheetOpen ? "var(--accent)" : "var(--dim)",
+                      boxShadow: active ? "0 6px 20px rgba(255,46,136,0.35)" : undefined,
+                    }}
                   >
-                    <Icon size={16} className="shrink-0" />
-                    <span className={`min-w-0 ${split ? "text-[11px] sm:text-[10px]" : ""}`}>
-                      {tab.label}
-                    </span>
+                    <Icon size={16} className="shrink-0" aria-hidden="true" />
+                    <span className="min-w-0">{tab.label}</span>
                     {tab.badge !== undefined && tab.badge > 0 && (
                       <span
                         aria-hidden="true"
@@ -13145,125 +13045,193 @@ export function App() {
                       />
                     )}
                   </button>
-                  {split && (
-                    <button
-                      type="button"
-                      data-split-toggle
-                      aria-label={`${split.open ? "Hide" : "Show"} ${tab.label} components`}
-                      aria-haspopup="menu"
-                      aria-expanded={split.open}
-                      aria-controls={split.controls}
-                      onClick={split.toggle}
-                      className="mr-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2"
-                      style={{
-                        minHeight: "2rem",
-                        borderColor: active ? "#fff" : "var(--accent)",
-                        background: split.open
-                          ? "linear-gradient(135deg, var(--accent-red), var(--accent))"
-                          : active
-                            ? "rgba(255,255,255,0.2)"
-                            : "var(--surface-2)",
-                        color: split.open || active ? "#fff" : "var(--accent)",
-                      }}
-                    >
-                      <ChevronDown
-                        size={16}
-                        aria-hidden="true"
-                        className={`transition-transform ${split.open ? "rotate-180" : ""}`}
-                      />
-                    </button>
-                  )}
-                </div>
-              );
-            })}
-          </nav>
-          {topStudioOpen && (
-            <div
-              id="top-studio-components"
-              role="menu"
-              aria-label="Studio components"
-              data-tab-split
-              className="panel-in mt-2 rounded-2xl border-2 border-[var(--accent)] bg-[var(--surface)] p-2.5 shadow-[0_18px_50px_rgba(0,0,0,0.55)]"
-            >
-              <p className="flex items-center justify-between gap-2 px-1 pb-2">
-                <span className="font-hand text-2xl font-bold leading-none text-[var(--accent)]">
-                  Studio components
-                </span>
-                <button
-                  type="button"
-                  aria-label="Close Studio components"
-                  onClick={() => setTopStudioOpen(false)}
-                  className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[var(--border)] px-2.5 py-1 text-xs font-bold text-[var(--dim)]"
-                >
-                  <X size={13} aria-hidden="true" /> Close
-                </button>
-              </p>
-              <div className="grid grid-cols-3 gap-1.5">
-                {studioAppItems.map((item) => {
-                  const ItemIcon = item.icon;
-                  return (
-                    <button
-                      key={item.label}
-                      type="button"
-                      role="menuitem"
-                      aria-label={`Open ${item.label}`}
-                      aria-current={item.active ? "page" : undefined}
-                      onClick={() => item.go()}
-                      className="flex min-h-16 flex-col items-center justify-center gap-0.5 rounded-xl border px-1.5 py-2 text-center leading-tight"
-                      style={{
-                        borderColor: item.active
-                          ? "var(--accent)"
-                          : "var(--border)",
-                        background: item.active
-                          ? "linear-gradient(135deg, var(--accent-red), var(--accent))"
-                          : "var(--surface-2)",
-                        color: item.active ? "#fff" : "var(--text)",
-                      }}
-                    >
-                      <ItemIcon
-                        size={19}
-                        aria-hidden="true"
-                        className={item.active ? "" : "text-[var(--accent)]"}
-                      />
-                      <span className="text-[13px] font-bold">{item.label}</span>
-                      <span
-                        className="text-[11px] leading-tight"
-                        style={{ color: item.active ? "rgba(255,255,255,0.85)" : "var(--dim)" }}
-                      >
-                        {item.desc}
-                      </span>
-                    </button>
-                  );
-                })}
+                );
+              })}
+            </nav>
+            {openSheet && (
+              <div
+                id={`nav-sheet-${openSheet}`}
+                role="menu"
+                aria-label={
+                  openSheet === "make"
+                    ? "Make — pieces and studio makers"
+                    : openSheet === "us"
+                      ? "Us — notes, therapist, score chart and past projects"
+                      : openSheet === "dev"
+                        ? "Dev — Development"
+                        : "More — inbox, log, about and home-screen installer"
+                }
+                className="panel-in mt-2 max-h-[calc(100dvh-10rem)] overflow-y-auto rounded-2xl border-2 border-[var(--accent)] bg-[var(--surface)] p-2.5 shadow-[0_18px_50px_rgba(0,0,0,0.55)]"
+              >
+                <p className="flex items-center justify-between gap-2 px-1 pb-2">
+                  <span className="font-hand text-2xl font-bold leading-none text-[var(--accent)]">
+                    {openSheet === "make"
+                      ? "Make"
+                      : openSheet === "us"
+                        ? "Us"
+                        : openSheet === "dev"
+                          ? "Development"
+                          : "More"}
+                  </span>
+                  <button
+                    type="button"
+                    aria-label="Close sheet"
+                    onClick={() => setOpenSheet(null)}
+                    className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[var(--border)] px-2.5 py-1 text-xs font-bold text-[var(--dim)]"
+                  >
+                    <X size={13} aria-hidden="true" /> Close
+                  </button>
+                </p>
+                {openSheet === "make" && (
+                  <>
+                    {/* Row 1 of the 3×4 grid: pieces, all or by author,
+                        with a turn marker on whose turn it is. */}
+                    <div className="grid grid-cols-3 gap-1.5" role="group" aria-label="Pieces">
+                      {(
+                        [
+                          { filter: "all", label: piecesTitle, desc: "All pieces", person: null },
+                          {
+                            filter: "riss",
+                            label: "Rissa's pieces",
+                            desc: `${data?.pieces.filter((piece) => piece.person === "riss").length ?? 0} pieces`,
+                            person: "riss",
+                          },
+                          {
+                            filter: "dayne",
+                            label: "Dayne's pieces",
+                            desc: `${data?.pieces.filter((piece) => piece.person === "dayne").length ?? 0} pieces`,
+                            person: "dayne",
+                          },
+                        ] as const
+                      ).map((cell) => {
+                        const active = activeTab === "pieces" && piecesFilter === cell.filter;
+                        const isTurn = cell.person !== null && data?.turn === cell.person;
+                        return (
+                          <button
+                            key={cell.filter}
+                            type="button"
+                            role="menuitem"
+                            aria-label={`${cell.label}${isTurn ? ", their turn" : ""}`}
+                            aria-current={active ? "page" : undefined}
+                            onClick={() => {
+                              setPiecesFilter(cell.filter);
+                              goTo("pieces");
+                            }}
+                            className="flex min-h-16 flex-col items-center justify-center gap-0.5 rounded-xl border px-1.5 py-2 text-center leading-tight"
+                            style={{
+                              borderColor: active ? "var(--accent)" : "var(--border)",
+                              background: active
+                                ? "linear-gradient(135deg, var(--accent-red), var(--accent))"
+                                : "var(--surface-2)",
+                              color: active ? "#fff" : "var(--text)",
+                            }}
+                          >
+                            <Heart
+                              size={19}
+                              aria-hidden="true"
+                              className={active ? "" : "text-[var(--accent)]"}
+                              fill={active ? "currentColor" : "none"}
+                            />
+                            <span className="text-[13px] font-bold">{cell.label}</span>
+                            <span
+                              className="text-[11px] leading-tight"
+                              style={{ color: active ? "rgba(255,255,255,0.85)" : "var(--dim)" }}
+                            >
+                              {cell.desc}
+                              {isTurn && cell.person && (
+                                <>
+                                  {" · turn "}
+                                  <span
+                                    aria-hidden="true"
+                                    style={{ color: active ? "#fff" : PERSON_COLOR[cell.person] }}
+                                  >
+                                    ●
+                                  </span>
+                                </>
+                              )}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <p className="px-1 pb-1.5 pt-3 text-[11px] font-bold uppercase tracking-widest text-[var(--dim)]">
+                      {toolsTitle}
+                    </p>
+                    {/* Rows 2–4: the Studio 3×3 makers, each deep-linking
+                        straight to that maker; a dot marks the last used. */}
+                    <div className="grid grid-cols-3 gap-1.5" role="group" aria-label="Studio makers">
+                      {studioAppItems.map((item) => {
+                        const ItemIcon = item.icon;
+                        const lastUsed =
+                          item.tool !== undefined && lastMaker === item.tool && !item.active;
+                        return (
+                          <button
+                            key={item.label}
+                            type="button"
+                            role="menuitem"
+                            aria-label={`Open ${item.label}${lastUsed ? ", last used" : ""}`}
+                            aria-current={item.active ? "page" : undefined}
+                            onClick={() => item.go()}
+                            className="relative flex min-h-16 flex-col items-center justify-center gap-0.5 rounded-xl border px-1.5 py-2 text-center leading-tight"
+                            style={{
+                              borderColor: item.active ? "var(--accent)" : "var(--border)",
+                              background: item.active
+                                ? "linear-gradient(135deg, var(--accent-red), var(--accent))"
+                                : "var(--surface-2)",
+                              color: item.active ? "#fff" : "var(--text)",
+                            }}
+                          >
+                            {lastUsed && (
+                              <span
+                                aria-hidden="true"
+                                className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-[var(--accent)] shadow-[0_0_8px_rgba(255,46,136,0.8)]"
+                              />
+                            )}
+                            <ItemIcon
+                              size={19}
+                              aria-hidden="true"
+                              className={item.active ? "" : "text-[var(--accent)]"}
+                            />
+                            <span className="text-[13px] font-bold">{item.label}</span>
+                            <span
+                              className="text-[11px] leading-tight"
+                              style={{ color: item.active ? "rgba(255,255,255,0.85)" : "var(--dim)" }}
+                            >
+                              {item.desc}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </>
+                )}
+                {openSheet === "us" && (
+                  <div className="flex flex-col">{usItems.map(renderMenuItem)}</div>
+                )}
+                {openSheet === "dev" && (
+                  <div className="flex flex-col">
+                    {renderMenuItem({
+                      label: "Development",
+                      desc: "Edit the Space itself — top of Development",
+                      icon: SlidersHorizontal,
+                      active: activeTab === "studio",
+                      go: () => goTo("studio"),
+                    })}
+                    <div className="my-1 border-t border-[var(--border)]" aria-hidden="true" />
+                    {developmentItems.map(renderMenuItem)}
+                  </div>
+                )}
+                {openSheet === "more" && (
+                  <>
+                    <div className="flex flex-col">{moreItems.map(renderMenuItem)}</div>
+                    <div className="mt-1 border-t border-[var(--border)] px-2 pb-2 text-center">
+                      <HomeScreenInstaller />
+                    </div>
+                  </>
+                )}
               </div>
-            </div>
-          )}
-          {topDevelopmentOpen && (
-            <div
-              id="top-development-components"
-              role="menu"
-              aria-label="Development components"
-              data-tab-split
-              className="panel-in mt-2 rounded-2xl border-2 border-[var(--accent)] bg-[var(--surface)] p-2.5 shadow-[0_18px_50px_rgba(0,0,0,0.55)]"
-            >
-              <p className="flex items-center justify-between gap-2 px-1 pb-2">
-                <span className="font-hand text-2xl font-bold leading-none text-[var(--accent)]">
-                  Development components
-                </span>
-                <button
-                  type="button"
-                  aria-label="Close Development components"
-                  onClick={() => setTopDevelopmentOpen(false)}
-                  className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[var(--border)] px-2.5 py-1 text-xs font-bold text-[var(--dim)]"
-                >
-                  <X size={13} aria-hidden="true" /> Close
-                </button>
-              </p>
-              <div className="flex flex-col">
-                {developmentItems.map(renderMenuItem)}
-              </div>
-            </div>
-          )}
+            )}
+          </div>
         </div>
         {postedNote && (
           <div
@@ -13744,22 +13712,65 @@ export function App() {
             {/* Pieces tab */}
             <div
               role="tabpanel"
-              aria-label={piecesTitle}
+              aria-label={piecesHeading}
               className={activeTab === "pieces" ? "panel-in pt-6" : "hidden"}
             >
             <section id="board">
               <h2 className="font-hand flex items-center gap-2 text-4xl font-bold text-[var(--accent)]">
-                <Heart size={26} /> {data.settings.piecesTitle}
+                <Heart size={26} /> {piecesHeading}
               </h2>
-              {data.pieces.length === 0 ? (
+              <div
+                className="mt-3 grid grid-cols-3 gap-1.5 rounded-2xl border border-[var(--border)] bg-[var(--surface)]/85 p-1.5"
+                role="group"
+                aria-label="Whose pieces"
+              >
+                {(
+                  [
+                    { filter: "all", label: "All", aria: piecesTitle },
+                    { filter: "riss", label: "Rissa's", aria: "Rissa's pieces" },
+                    { filter: "dayne", label: "Dayne's", aria: "Dayne's pieces" },
+                  ] as const
+                ).map((chip) => {
+                  const active = piecesFilter === chip.filter;
+                  return (
+                    <button
+                      key={chip.filter}
+                      type="button"
+                      aria-pressed={active}
+                      aria-label={chip.aria}
+                      onClick={() => setPiecesFilter(chip.filter)}
+                      className="flex min-w-0 items-center justify-center gap-1.5 rounded-xl px-2 py-2.5 text-sm font-bold"
+                      style={{
+                        background: active
+                          ? "linear-gradient(90deg, var(--accent-red), var(--accent))"
+                          : "transparent",
+                        color: active ? "#fff" : "var(--dim)",
+                        boxShadow: active ? "0 6px 20px rgba(255,46,136,0.35)" : undefined,
+                      }}
+                    >
+                      <Heart size={16} className="shrink-0" aria-hidden="true" />
+                      <span className="truncate">{chip.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+              {data.pieces.filter(
+                (piece) => piecesFilter === "all" || piece.person === piecesFilter,
+              ).length === 0 ? (
                 <p className="mt-3 rounded-2xl border border-dashed border-[var(--border)] p-5 text-center text-[var(--dim)]">
-                  Nothing here yet — the first piece sets the tone. No pressure to make it perfect.
+                  {piecesFilter === "all"
+                    ? "Nothing here yet — the first piece sets the tone. No pressure to make it perfect."
+                    : `${piecesFilter === "riss" ? "Rissa" : "Dayne"} hasn't posted a piece yet — their first turn will start this collection.`}
                 </p>
               ) : (
                 <div className="mt-3 flex flex-col gap-3">
-                  {data.pieces.map((piece) => (
-                    <PieceCard key={piece.id} piece={piece} me={data.me} verified={data.verified} />
-                  ))}
+                  {data.pieces
+                    .filter(
+                      (piece) => piecesFilter === "all" || piece.person === piecesFilter,
+                    )
+                    .map((piece) => (
+                      <PieceCard key={piece.id} piece={piece} me={data.me} verified={data.verified} />
+                    ))}
                 </div>
               )}
             </section>
@@ -13984,7 +13995,7 @@ export function App() {
               />
             </div>
 
-            {/* Studio tab: tools, collage and roasts, one at a time */}
+            {/* Studio (under Make): tools, collage and roasts, one at a time */}
             <div
               role="tabpanel"
               aria-label="Studio"
@@ -14158,8 +14169,7 @@ export function App() {
 
             </div>
 
-            {/* Development: the Development button in the main top
-                section (and the Menu's Development sub-menu). */}
+            {/* Development: reached from the Dev sheet at the top. */}
             <div
               role="tabpanel"
               aria-label="Development"
@@ -14174,7 +14184,7 @@ export function App() {
             </div>
 
             {/* Score chart: how the love metre gains and loses points —
-                linked from the Menu and from under the metre on Home. */}
+                linked from Us and from under the metre on Home. */}
             <div
               role="tabpanel"
               aria-label="Score chart"
@@ -14184,7 +14194,7 @@ export function App() {
             </div>
 
             {/* About: functionality, locked processes, app + system
-                messages, minimisable — from the bottom links. */}
+                messages, minimisable — from More. */}
             <div
               role="tabpanel"
               aria-label="About"
@@ -14213,62 +14223,6 @@ export function App() {
           </>
         )}
 
-        {/* Inbox, Log and About: rarely accessed, so small minimised
-            transparent links at the very bottom — usable, but not
-            omnipresent. The Inbox link quietly carries its unread
-            count so important messages are still findable. */}
-        <footer
-          aria-label="Inbox, Log and About"
-          className="mt-14 flex items-center justify-center gap-1 pb-2"
-        >
-          {(
-            [
-              {
-                page: "inbox" as MenuPage,
-                label: "Inbox",
-                icon: Inbox,
-                badge: data?.inboxUnread || undefined,
-              },
-              { page: "log" as MenuPage, label: "Log", icon: ScrollText, badge: undefined },
-              { page: "about" as MenuPage, label: "About", icon: Info, badge: undefined },
-            ]
-          ).map((link, i) => {
-            const LinkIcon = link.icon;
-            const active = activeTab === link.page;
-            return (
-              <span key={link.page} className="flex items-center gap-1">
-                {i > 0 && (
-                  <span aria-hidden="true" className="text-[11px] text-[var(--dim)] opacity-40">
-                    ·
-                  </span>
-                )}
-                <button
-                  type="button"
-                  aria-label={
-                    link.badge
-                      ? `${link.label}, ${link.badge} unread`
-                      : link.label
-                  }
-                  aria-current={active ? "page" : undefined}
-                  onClick={() => goTo(link.page)}
-                  className="inline-flex items-center gap-1 rounded-full bg-transparent px-2 py-1 text-xs font-medium text-[var(--dim)] underline-offset-4 transition-opacity hover:underline focus-visible:underline"
-                  style={{ opacity: active ? 1 : 0.55, color: active ? "var(--accent)" : undefined }}
-                >
-                  <LinkIcon size={12} aria-hidden="true" />
-                  {link.label}
-                  {link.badge !== undefined && (
-                    <span
-                      aria-hidden="true"
-                      className="rounded-full bg-[var(--accent-red)]/80 px-1 text-[10px] font-bold leading-4 text-white"
-                    >
-                      {link.badge}
-                    </span>
-                  )}
-                </button>
-              </span>
-            );
-          })}
-        </footer>
       </main>
         </div>
       </div>

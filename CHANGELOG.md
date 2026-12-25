@@ -22,6 +22,23 @@ snapshot of the lines ages by a commit.
 
 ## vD:0.1.0-1 — 25-12-2026 · dev 🐦
 
+- Main menu reorganized: Home · Make · Us · Dev · More (Dayne,
+  26-12-2026): five top tabs in one row on phone and desktop, no
+  split ∨ buttons, no Menu dropdown, no footer Inbox/Log/About
+  links; slim header (title + current section + turn pill). Make
+  opens a 3×4 sheet — pieces row (Our pieces / Rissa's pieces /
+  Dayne's pieces, author-filtered with a turn marker) then the
+  Studio 3×3 makers deep-linking each maker (last-used marked).
+  Us opens Notes (open-count badge also on the Us tab), Therapist
+  🔒 private/locked, Score chart and both past-projects. Dev
+  opens the Development items once only. More opens Inbox (unread
+  badge also on the More tab), Log, About and the home-screen
+  installer. Sheets close on Escape/outside tap; the highlighted
+  tab is the current section's parent. The SYNC drawer stays
+  separate — its own edge tab, untouched. Total-pieces count
+  badge dropped; renamable titles, therapist lock/privacy, turn
+  rules and all data preserved.
+
 - Revert title-bar flip sidebar; SYNC drawer full-screen (Dayne,
   26-12-2026): the 02:27 redesign below is reverted — no
   Branches | Commits title-bar toggle, no ‹ › pub/dev flip, no

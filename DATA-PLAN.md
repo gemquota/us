@@ -486,3 +486,28 @@
   Probe 390 + 1440: drawer measured covering whole screen,
   tabs/lanes restored, close driven. Data/locks/private
   untouched.
+
+## Main menu: Home · Make · Us · Dev · More (2026-12-26 02:46 AEST)
+- Dayne: reorganize main menu to five top tabs in one row
+  (phone + desktop), no split ∨, no Menu dropdown, no footer
+  Inbox/Log/About links; slim header (title + current section
+  + turn pill). Make sheet = 3×4 grid: pieces row (Our pieces /
+  Rissa's pieces / Dayne's pieces, author-filtered, turn
+  marker) + Studio 3×3 makers deep-linked (last-used marked).
+  Us sheet = Notice board (open badge on Us tab), Therapist 🔒
+  private/locked, Score chart, both past projects. Dev sheet =
+  Development top + its 7 items once only. More sheet = Inbox
+  (unread badge on More tab), Log, About, home-screen
+  installer. Sheets Escape/outside-tap close, aria-expanded/
+  controls, active tab = current section's parent. Total-pieces
+  badge dropped; renamable titles, therapist lock/privacy,
+  identity/turn rules, data preserved. SYNC drawer separate —
+  own edge tab, no SYNC row in Dev, untouched.
+- Push: source-only snapshot (same allowlist, secret/private
+  scan) to gemquota/us main, commit "Main menu: Home Make Us
+  Dev More", fresh HEAD check first (f3d23db expected), fresh
+  list_commits after; approval pending reported pending, never
+  landed. Ledger act_da6cf6099af14426, key
+  menu-home-make-us-dev-more-push-gemquota-us-2026-12-26.
+  Probe 390 + 1440: tab row, each sheet opened, one navigation
+  per sheet, Escape close.
