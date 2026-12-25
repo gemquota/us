@@ -147,3 +147,25 @@
   identity-version-hash-date-info", fresh HEAD check before
   (aa8ada3 expected), fresh list_commits + CHANGELOG read after.
   No GitHub Release/tag objects.
+
+## Justified version lines, no drawer title (2026-12-25 18:55)
+- Dayne: "Just display those 3 lines justified in their section
+  instead of a drawer title and directly underneath continue with
+  the branch navigator."
+- Drawer header title + explanation removed; the three live
+  pub/dev/status lines are the top section, each justified
+  edge-to-edge (flex space-between: identity/version flush left,
+  hash + dd/MM-hh:mm distributed between, ℹ️ flush right; line 3
+  age / status / 🆚 delta justified the same way). Branch
+  navigator directly underneath, then status, pull, sync records,
+  source zip, commits, honest limits in existing order. Close
+  button moved into the branch navigator heading row (loading/
+  error row carries its own). Priority-pickup copy moved into
+  Honest limits, not duplicated.
+- Line content/order/format and live values unchanged
+  (`vA:0.1.0-1` / `vD:0.1.0-1`, live HEAD hashes/dates).
+- Updated 44-file source-only snapshot pushed to `gemquota/us`
+  main, commit "SYNC drawer: justified version lines replace
+  title, branch navigator directly underneath", fresh HEAD check
+  before (5e5d31b expected), secret/private scan before push,
+  fresh list_commits after. No GitHub Release/tag objects.

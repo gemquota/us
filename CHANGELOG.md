@@ -22,6 +22,13 @@ snapshot of the lines ages by a commit.
 
 ## vD:0.1.0-1 — 25-12-2026 · dev 🐦
 
+- SYNC drawer layout: the three pub/dev/status lines are now the
+  drawer's top section, each justified edge-to-edge across its
+  section (identity/version flush left, ℹ️ flush right), replacing
+  the drawer title and header explanation; the branch navigator
+  follows directly underneath, then the rest of the drawer in its
+  existing order (Dayne, 25-12-2026). Line content, order, format
+  and live values unchanged.
 - Version-line dates changed to `dd/MM-hh:mm` Brisbane (e.g.
   `25/12-17:31`) and line order set to identity → version → commit →
   when → ℹ️, in the SYNC drawer and this header (Dayne, 25-12-2026).

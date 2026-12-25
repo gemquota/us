@@ -10383,7 +10383,11 @@ function syncAge(iso: string | null, now: number): string {
    Age counts from the pub HEAD commit; "Up to date!" only when
    behindBy is exactly 0, otherwise the honest behind count.
    Versions are fork-assigned (see CHANGELOG.md): one base,
-   pub vA:X.Y.Z-N, dev vD:X.Y.Z-N. */
+   pub vA:X.Y.Z-N, dev vD:X.Y.Z-N. The three lines are the
+   drawer's top section — no drawer title above them — each
+   justified edge-to-edge across the section (identity/version
+   flush left, ℹ️ flush right), with the branch navigator
+   directly underneath (Dayne, 2026-12-25). */
 function SyncVersionLines({ data }: { data: SyncState }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -10399,10 +10403,10 @@ function SyncVersionLines({ data }: { data: SyncState }) {
     infoUrl: string,
     infoLabel: string,
   ) => (
-    <p className="whitespace-nowrap font-mono text-[12px] leading-relaxed tracking-[-0.02em]">
+    <p className="flex w-full items-baseline justify-between gap-2 whitespace-nowrap font-mono text-[12px] leading-relaxed tracking-[-0.02em]">
       <a href={repo.url} target="_blank" rel="noreferrer" className={linkClass}>
         {label} {version}
-      </a>{" "}
+      </a>
       {repo.headSha ? (
         <a
           href={`${repo.url}/commit/${repo.headSha}`}
@@ -10413,9 +10417,9 @@ function SyncVersionLines({ data }: { data: SyncState }) {
           {repo.headSha.slice(0, 7)}
         </a>
       ) : (
-        "pending"
-      )}{" "}
-      {syncStamp(repo.headAt)}{" "}
+        <span>pending</span>
+      )}
+      <span>{syncStamp(repo.headAt)}</span>
       <a
         href={infoUrl}
         target="_blank"
@@ -10436,7 +10440,7 @@ function SyncVersionLines({ data }: { data: SyncState }) {
   return (
     <div
       aria-label="pub and dev versions"
-      className="mt-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5"
+      className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5"
     >
       {line(
         "pub 💞",
@@ -10452,8 +10456,10 @@ function SyncVersionLines({ data }: { data: SyncState }) {
         `${data.forkRepo.url}/blob/main/CHANGELOG.md`,
         `${data.forkRepo.fullName} changelog on GitHub`,
       )}
-      <p className="whitespace-nowrap font-mono text-[12px] leading-relaxed tracking-[-0.02em]">
-        {syncAge(data.repo.headAt, now)} {status} 🆚 + sync drawer
+      <p className="flex w-full items-baseline justify-between gap-2 whitespace-nowrap font-mono text-[12px] leading-relaxed tracking-[-0.02em]">
+        <span>{syncAge(data.repo.headAt, now)}</span>
+        <span>{status}</span>
+        <span>🆚 + sync drawer</span>
       </p>
     </div>
   );
@@ -10607,62 +10613,187 @@ function SyncDrawer() {
             className="absolute inset-0 cursor-default bg-black/60"
           />
           <div className="panel-in absolute inset-y-0 left-0 flex w-[min(94vw,430px)] flex-col border-r-2 bg-[var(--bg)] shadow-[24px_0_60px_rgba(0,0,0,0.65)]" style={{ borderColor: "#ff8a00" }}>
+            {/* No drawer title: the three justified version/status
+                lines are the top section, branch navigator directly
+                underneath. The close button sits in the branch
+                navigator heading (and in the loading/error row). */}
             <div className="border-b border-[var(--border)] px-4 pb-3 pt-safe">
-              <div className="flex items-start justify-between gap-3">
               <div className="pt-3">
-                <h2 className="font-hand text-3xl font-bold leading-none">
-                  Sync via GitHub
-                </h2>
-                <p className="mt-1.5 text-sm leading-relaxed text-[var(--dim)]">
-                  <strong>rissaann139/us → 💞🐦🚧 → gemquota/us.</strong>{" "}
-                  Riss's Muse pushes the latest 💞 source to her repo;
-                  this fork pulls it from there, and Dayne's changes in
-                  this fork are pushed to his own repo, gemquota/us.
-                  Priority pickup for Dayne: pressing Pull
-                  starts straight away — no approval, no confirm step.
-                  The Space can't rebuild itself, so Gang completes the
-                  pull and reports back here; everything already here
-                  stays put.
-                </p>
+                {data ? (
+                  <SyncVersionLines data={data} />
+                ) : state.isError ? (
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <p className="text-sm font-semibold text-[var(--accent-red)]">
+                        Couldn't load the sync state.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => void state.refetch()}
+                        className="mt-2 rounded-full border border-[var(--border)] px-3 py-1.5 text-sm font-bold"
+                      >
+                        Try again
+                      </button>
+                    </div>
+                    <button
+                      type="button"
+                      aria-label="Close sync drawer"
+                      onClick={() => setOpen(false)}
+                      className="shrink-0 rounded-full border border-[var(--border)] p-2 text-[var(--dim)]"
+                    >
+                      <X size={17} aria-hidden="true" />
+                    </button>
+                  </div>
+                ) : (
+                  <div className="flex items-center justify-between gap-3">
+                    <p className="flex items-center gap-2 text-sm text-[var(--dim)]">
+                      <LoaderCircle size={16} className="animate-spin" aria-hidden="true" />
+                      Loading sync state…
+                    </p>
+                    <button
+                      type="button"
+                      aria-label="Close sync drawer"
+                      onClick={() => setOpen(false)}
+                      className="shrink-0 rounded-full border border-[var(--border)] p-2 text-[var(--dim)]"
+                    >
+                      <X size={17} aria-hidden="true" />
+                    </button>
+                  </div>
+                )}
               </div>
-              <button
-                type="button"
-                aria-label="Close sync drawer"
-                onClick={() => setOpen(false)}
-                className="mt-3 shrink-0 rounded-full border border-[var(--border)] p-2 text-[var(--dim)]"
-              >
-                <X size={17} aria-hidden="true" />
-              </button>
-              </div>
-              {/* Full drawer width so each version line fits one
-                  row at phone width without truncating. */}
-              {data && <SyncVersionLines data={data} />}
             </div>
 
-            <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
-              {state.isPending && (
-                <p className="flex items-center gap-2 text-sm text-[var(--dim)]">
-                  <LoaderCircle size={16} className="animate-spin" aria-hidden="true" />
-                  Loading sync state…
-                </p>
-              )}
-              {state.isError && (
-                <div>
-                  <p className="text-sm font-semibold text-[var(--accent-red)]">
-                    Couldn't load the sync state.
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => void state.refetch()}
-                    className="mt-2 rounded-full border border-[var(--border)] px-3 py-1.5 text-sm font-bold"
-                  >
-                    Try again
-                  </button>
-                </div>
-              )}
-
+            <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4 pt-3">
               {data && (
                 <div className="space-y-6">
+                  {/* Branch navigator */}
+                  <section aria-label="Branch navigator">
+                    <div className="flex items-center justify-between gap-3">
+                      <h3 className="flex items-center gap-2 font-bold">
+                        <GitBranch size={16} style={{ color: "#ff8a00" }} aria-hidden="true" />
+                        Branch navigator
+                      </h3>
+                      <button
+                        type="button"
+                        aria-label="Close sync drawer"
+                        onClick={() => setOpen(false)}
+                        className="shrink-0 rounded-full border border-[var(--border)] p-2 text-[var(--dim)]"
+                      >
+                        <X size={17} aria-hidden="true" />
+                      </button>
+                    </div>
+                    <p className="mt-1 text-xs leading-relaxed text-[var(--dim)]">
+                      Real commits from {data.repo.fullName}
+                      {data.repo.defaultBranch
+                        ? ` (${data.repo.defaultBranch})`
+                        : ""}{" "}
+                      on the left lane; this fork sits at the last-pulled
+                      commit on the right. Commits above the fork's dot
+                      haven't been pulled yet.
+                    </p>
+                    <div className="mt-3 grid grid-cols-[1fr_auto_1fr] items-start gap-2 text-center text-xs font-bold">
+                      <span style={{ color: PERSON_COLOR.riss }}>
+                        {data.repo.fullName}
+                        {data.repo.defaultBranch
+                          ? ` ${data.repo.defaultBranch}`
+                          : ""}{" "}
+                        lane
+                      </span>
+                      <span className="flex flex-col items-center text-[var(--dim)]">
+                        <ArrowDown size={14} aria-hidden="true" />
+                        pull
+                      </span>
+                      <span style={{ color: "#ffb066" }}>
+                        💞🐦🚧 this fork ({data.forkRepo.fullName})
+                      </span>
+                    </div>
+                    <div className="relative mt-1">
+                      <div aria-hidden="true" className="absolute inset-y-0 left-1/4 w-0.5 -translate-x-1/2" style={{ background: PERSON_COLOR.riss }} />
+                      <div aria-hidden="true" className="absolute inset-y-0 left-3/4 w-0.5 -translate-x-1/2" style={{ background: "#ff8a00" }} />
+                      <ul className="relative space-y-3 py-1">
+                        {data.repo.commits.length === 0 && (
+                          <li className="grid grid-cols-2 items-center text-xs">
+                            <span className="flex items-center justify-center gap-2 px-1 text-center text-[var(--dim)]">
+                              <span aria-hidden="true" className="h-3 w-3 shrink-0 rounded-full border-2 bg-[var(--bg)]" style={{ borderColor: PERSON_COLOR.riss }} />
+                              repo commits unavailable
+                            </span>
+                            <span className="flex items-center justify-center gap-2">
+                              <span aria-hidden="true" className="h-3 w-3 shrink-0 rounded-full border-2 bg-[var(--bg)]" style={{ borderColor: "#ff8a00" }} />
+                              <span>
+                                <code className="font-semibold">
+                                  {data.lastPulledSha.slice(0, 7)}
+                                </code>{" "}
+                                <span className="text-[var(--dim)]">last pulled</span>
+                              </span>
+                            </span>
+                          </li>
+                        )}
+                        {data.repo.commits.map((commit) => {
+                          const isPulled =
+                            commit.sha === data.lastPulledSha ||
+                            commit.sha.startsWith(data.lastPulledSha);
+                          return (
+                            <li key={commit.sha} className="grid grid-cols-2 items-center text-xs">
+                              <span className="flex min-w-0 items-center justify-center gap-2 px-1">
+                                <span
+                                  aria-hidden="true"
+                                  className="h-3 w-3 shrink-0 rounded-full border-2"
+                                  style={{
+                                    borderColor: PERSON_COLOR.riss,
+                                    background: isPulled
+                                      ? PERSON_COLOR.riss
+                                      : "var(--bg)",
+                                  }}
+                                />
+                                <a
+                                  href={commit.url}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="min-w-0 truncate font-semibold underline decoration-dotted underline-offset-2"
+                                  aria-label={`Commit ${commit.shortSha}: ${commit.message}`}
+                                >
+                                  <code>{commit.shortSha}</code>
+                                </a>
+                              </span>
+                              <span className="flex items-center justify-center gap-2">
+                                {isPulled ? (
+                                  <>
+                                    <span aria-hidden="true" className="h-3 w-3 shrink-0 rounded-full" style={{ background: "#ff8a00" }} />
+                                    <span className="font-semibold" style={{ color: "#ffb066" }}>
+                                      💞🐦🚧 is here
+                                    </span>
+                                  </>
+                                ) : (
+                                  <span aria-hidden="true" className="h-3 w-3 shrink-0 rounded-full border border-[var(--border)] bg-[var(--bg)]" />
+                                )}
+                              </span>
+                            </li>
+                          );
+                        })}
+                        {data.repo.commits.length > 0 &&
+                          data.behindBy === null && (
+                            <li className="grid grid-cols-2 items-center text-xs">
+                              <span className="px-1 text-center text-[var(--dim)]">
+                                ⋮ older commits not fetched
+                              </span>
+                              <span className="flex items-center justify-center gap-2">
+                                <span aria-hidden="true" className="h-3 w-3 shrink-0 rounded-full" style={{ background: "#ff8a00" }} />
+                                <span>
+                                  <code className="font-semibold">
+                                    {data.lastPulledSha.slice(0, 7)}
+                                  </code>{" "}
+                                  <span className="text-[var(--dim)]">
+                                    last pulled — behind by more than the
+                                    fetched window, or diverged
+                                  </span>
+                                </span>
+                              </span>
+                            </li>
+                          )}
+                      </ul>
+                    </div>
+                  </section>
+
                   {/* Status */}
                   <section aria-label="Sync status">
                     <dl className="space-y-1.5 text-sm">
@@ -10812,124 +10943,6 @@ function SyncDrawer() {
                     >
                       <RefreshCw size={14} aria-hidden="true" /> Refresh status
                     </button>
-                  </section>
-
-                  {/* Branch navigator */}
-                  <section aria-label="Branch navigator">
-                    <h3 className="flex items-center gap-2 font-bold">
-                      <GitBranch size={16} style={{ color: "#ff8a00" }} aria-hidden="true" />
-                      Branch navigator
-                    </h3>
-                    <p className="mt-1 text-xs leading-relaxed text-[var(--dim)]">
-                      Real commits from {data.repo.fullName}
-                      {data.repo.defaultBranch
-                        ? ` (${data.repo.defaultBranch})`
-                        : ""}{" "}
-                      on the left lane; this fork sits at the last-pulled
-                      commit on the right. Commits above the fork's dot
-                      haven't been pulled yet.
-                    </p>
-                    <div className="mt-3 grid grid-cols-[1fr_auto_1fr] items-start gap-2 text-center text-xs font-bold">
-                      <span style={{ color: PERSON_COLOR.riss }}>
-                        {data.repo.fullName}
-                        {data.repo.defaultBranch
-                          ? ` ${data.repo.defaultBranch}`
-                          : ""}{" "}
-                        lane
-                      </span>
-                      <span className="flex flex-col items-center text-[var(--dim)]">
-                        <ArrowDown size={14} aria-hidden="true" />
-                        pull
-                      </span>
-                      <span style={{ color: "#ffb066" }}>
-                        💞🐦🚧 this fork ({data.forkRepo.fullName})
-                      </span>
-                    </div>
-                    <div className="relative mt-1">
-                      <div aria-hidden="true" className="absolute inset-y-0 left-1/4 w-0.5 -translate-x-1/2" style={{ background: PERSON_COLOR.riss }} />
-                      <div aria-hidden="true" className="absolute inset-y-0 left-3/4 w-0.5 -translate-x-1/2" style={{ background: "#ff8a00" }} />
-                      <ul className="relative space-y-3 py-1">
-                        {data.repo.commits.length === 0 && (
-                          <li className="grid grid-cols-2 items-center text-xs">
-                            <span className="flex items-center justify-center gap-2 px-1 text-center text-[var(--dim)]">
-                              <span aria-hidden="true" className="h-3 w-3 shrink-0 rounded-full border-2 bg-[var(--bg)]" style={{ borderColor: PERSON_COLOR.riss }} />
-                              repo commits unavailable
-                            </span>
-                            <span className="flex items-center justify-center gap-2">
-                              <span aria-hidden="true" className="h-3 w-3 shrink-0 rounded-full border-2 bg-[var(--bg)]" style={{ borderColor: "#ff8a00" }} />
-                              <span>
-                                <code className="font-semibold">
-                                  {data.lastPulledSha.slice(0, 7)}
-                                </code>{" "}
-                                <span className="text-[var(--dim)]">last pulled</span>
-                              </span>
-                            </span>
-                          </li>
-                        )}
-                        {data.repo.commits.map((commit) => {
-                          const isPulled =
-                            commit.sha === data.lastPulledSha ||
-                            commit.sha.startsWith(data.lastPulledSha);
-                          return (
-                            <li key={commit.sha} className="grid grid-cols-2 items-center text-xs">
-                              <span className="flex min-w-0 items-center justify-center gap-2 px-1">
-                                <span
-                                  aria-hidden="true"
-                                  className="h-3 w-3 shrink-0 rounded-full border-2"
-                                  style={{
-                                    borderColor: PERSON_COLOR.riss,
-                                    background: isPulled
-                                      ? PERSON_COLOR.riss
-                                      : "var(--bg)",
-                                  }}
-                                />
-                                <a
-                                  href={commit.url}
-                                  target="_blank"
-                                  rel="noreferrer"
-                                  className="min-w-0 truncate font-semibold underline decoration-dotted underline-offset-2"
-                                  aria-label={`Commit ${commit.shortSha}: ${commit.message}`}
-                                >
-                                  <code>{commit.shortSha}</code>
-                                </a>
-                              </span>
-                              <span className="flex items-center justify-center gap-2">
-                                {isPulled ? (
-                                  <>
-                                    <span aria-hidden="true" className="h-3 w-3 shrink-0 rounded-full" style={{ background: "#ff8a00" }} />
-                                    <span className="font-semibold" style={{ color: "#ffb066" }}>
-                                      💞🐦🚧 is here
-                                    </span>
-                                  </>
-                                ) : (
-                                  <span aria-hidden="true" className="h-3 w-3 shrink-0 rounded-full border border-[var(--border)] bg-[var(--bg)]" />
-                                )}
-                              </span>
-                            </li>
-                          );
-                        })}
-                        {data.repo.commits.length > 0 &&
-                          data.behindBy === null && (
-                            <li className="grid grid-cols-2 items-center text-xs">
-                              <span className="px-1 text-center text-[var(--dim)]">
-                                ⋮ older commits not fetched
-                              </span>
-                              <span className="flex items-center justify-center gap-2">
-                                <span aria-hidden="true" className="h-3 w-3 shrink-0 rounded-full" style={{ background: "#ff8a00" }} />
-                                <span>
-                                  <code className="font-semibold">
-                                    {data.lastPulledSha.slice(0, 7)}
-                                  </code>{" "}
-                                  <span className="text-[var(--dim)]">
-                                    last pulled — behind by more than the
-                                    fetched window, or diverged
-                                  </span>
-                                </span>
-                              </span>
-                            </li>
-                          )}
-                      </ul>
-                    </div>
                   </section>
 
                   {/* Pull */}
@@ -11210,6 +11223,11 @@ function SyncDrawer() {
                       Honest limits
                     </h3>
                     <ul className="mt-2 list-disc space-y-1.5 pl-5 text-sm leading-relaxed text-[var(--dim)]">
+                      <li>
+                        Pressing Pull is priority pickup: it starts straight
+                        away — no approval, no confirm step — and everything
+                        already here stays put.
+                      </li>
                       <li>
                         Code only: a pull changes how 💞🐦🚧 works, never what
                         either of you has made or written here — this Space's
