@@ -299,3 +299,78 @@
   server `downloadSourceZip` action stays unexposed. Commit message:
   "Borderless drawer, full-width tabs/sync button, draggable divider,
   drop source zip".
+
+## Investigate 💞 / pub HEAD check (2026-12-26 01:28 AEST)
+- Dayne: "Investigate 💞 and update 💞🐦🚧 with any changes."
+- `rissaann139/us` HEAD checked live (git ls-remote + clone):
+  still `36a0c5756460c481bffe54dbf228ae2792ff644c`
+  "Push latest 💞 Space source", 25/12-17:31 Brisbane — identical
+  to last pulled `36a0c57`. Repo has only 2 commits; nothing new
+  to pull. Behind count 0; fork is up to date with pub.
+- 💞 itself (`riss-and-dayne-shared-space`, peer) is not readable
+  from this fork's builder sandbox (action listing refused:
+  workspace belongs to this Space), so any 💞 change Riss's Muse
+  has not pushed to `rissaann139/us` is invisible here. The repo
+  remains the sync channel; no private data (therapy/drafts/
+  inbox) was read or cloned.
+- Fork delta vs pub confirmed as overlay only: App.tsx
+  12,767 → 14,230 lines, actions.ts 4,860 → 5,837, schema.ts
+  383 → 426 (sync_runs), theme.css byte-identical to pub.
+  Identity/privacy locks untouched.
+- Pending drawer push reconciled, not duplicated:
+  `gemquota/us` HEAD is now `3b306d52f3459e49c03c4cb763ffcb52986bea0c`
+  "Borderless drawer, full-width tabs/sync button, draggable
+  divider, drop source zip", 26/12-01:27 Brisbane — past the
+  `a5eb0e0` the 22:24 approval wait was about. All 45 snapshot
+  files in that commit are byte-identical to this Space's local
+  source (README.md is the provider's, not local). No code
+  change in this investigation; this DATA-PLAN entry is the only
+  local diff vs `3b306d5` and needs a snapshot push via the
+  parent GitHub connector (builder sandbox has no git
+  credentials).
+- Lines: `[pub 💞 vA:0.1.0-1] [36a0c57] 25/12-17:31 ℹ️` /
+  `[dev 🐦 vD:0.1.0-1] [3b306d5] 26/12-01:27 ℹ️` /
+  up to date, `🆚 + sync drawer`.
+
+## Live 💞 feature diff vs fork (2026-12-26 01:33 AEST)
+- Dayne: "Check the actual live 💞 space — diff its live features
+  against 💞🐦🚧/36a0c57 and port any missing: Studio split menu,
+  Development split button, native-alarm nudges, AI frame
+  status/cancel."
+- Live 💞 inspection (parent, 01:33): Studio circled-∨ "Show Studio
+  components" + Development same, note comments, sendNudge native
+  Clock first + confirm/dismiss, native reminder alarms; no version
+  displayed; board reads 409 view-only for Dayne (identity, not a
+  feature gap).
+- Pub re-checked live: `rissaann139/us` HEAD still
+  `36a0c5756460c481bffe54dbf228ae2792ff644c` (25/12-17:31 Brisbane);
+  `gemquota/us` HEAD `3b306d52f3459e49c03c4cb763ffcb52986bea0c`
+  (26/12-01:27). Fresh clone of pub diffed against fork source:
+  App.tsx pub 12,767 → fork 14,230 lines with only 6 pub lines
+  removed (React import line, 3 icon imports, root wrapper + main
+  open tag — replaced by the sync-drawer scale wrapper);
+  actions.ts pub 4,860 → fork 5,837 with only 7 pub lines removed
+  (the identity-rebind lines); theme.css byte-identical. Fork =
+  pub base verbatim + sync overlay + identity rebind; nothing was
+  dropped in the fork.
+- Every named feature is already in the 36a0c57 base, hence in the
+  fork: Studio/Development split buttons (circled ∨,
+  `aria-label="Show Studio components"` / `"Show Development
+  components"`, component menus, outside-tap/Escape close);
+  note comments (`addNoteComment`/`editNoteComment`/
+  `deleteNoteComment`, maker-only edit/delete, never move the
+  turn); native-alarm nudges (`sendNudge` native Clock first with
+  honest notification/message fallback, `confirmNudgeDelivery`
+  token-gated, `dismissNudge`, retries capped at 8); native
+  reminder alarms (per-recipient `alarm_deliveries`, pre-arm +
+  due-time delivery, honest method reporting); AI frame
+  status/cancel (live spinner + elapsed timer, × cancel via
+  `cancelAiGenerate`, ~90s `AI_TIMEOUT_MS` timeout, late responses
+  ignored, descriptions/style preserved).
+- Nothing to port; no code change. Locks/private untouched (turn
+  rule, own-work, solo therapy, maker-only edits). This entry +
+  CHANGELOG note are the only local diff vs `3b306d5`, pushed to
+  `gemquota/us` main as a source-only snapshot (same allowlist,
+  secret/private scan first). Caveat stands: 💞 changes Riss's
+  Muse has not pushed to `rissaann139/us` beyond what the live
+  inspection observed remain invisible from here.

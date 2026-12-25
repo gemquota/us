@@ -1,7 +1,7 @@
 # 💞🐦🚧 changelog
 
 [pub 💞 vA:0.1.0-1](https://github.com/rissaann139/us) [36a0c57](https://github.com/rissaann139/us/commit/36a0c5756460c481bffe54dbf228ae2792ff644c) 25/12-17:31 [ℹ️](https://github.com/rissaann139/us/commits/main)
-[dev 🐦 vD:0.1.0-1](https://github.com/gemquota/us) [aa8ada3](https://github.com/gemquota/us/commit/aa8ada3ff9dc8cc47744fa11253ad1105fb0033a) 25/12-18:38 [ℹ️](https://github.com/gemquota/us/blob/main/CHANGELOG.md)
+[dev 🐦 vD:0.1.0-1](https://github.com/gemquota/us) [3b306d5](https://github.com/gemquota/us/commit/3b306d52f3459e49c03c4cb763ffcb52986bea0c) 26/12-01:27 [ℹ️](https://github.com/gemquota/us/blob/main/CHANGELOG.md)
 
 Version scheme: no version scheme existed upstream, so these versions are
 assigned here in the fork — they are not upstream-declared versions. One
@@ -21,6 +21,18 @@ whether this fork is up to date with it, and the fork delta
 snapshot of the lines ages by a commit.
 
 ## vD:0.1.0-1 — 25-12-2026 · dev 🐦
+
+- Live 💞 feature diff (Dayne, 26-12-2026): the actual live 💞
+  Space was inspected and its features diffed against this fork /
+  pub `36a0c57` — Studio split menu, Development split button,
+  native-alarm nudges, AI frame status/cancel, plus note comments
+  and native reminder alarms. All of them are already in the
+  `36a0c57` base this fork carries verbatim (fresh pub clone
+  diffed: only 6 App.tsx lines and 7 actions.ts identity-rebind
+  lines differ by removal; everything else is the sync overlay),
+  and pub HEAD is still `36a0c57`. Nothing was missing, so
+  nothing was ported and no code changed; locks and private
+  sections untouched.
 
 - Borderless drawer lines/module, full-width tabs, draggable
   module divider (Dayne, 25-12-2026): the pink border/pill
