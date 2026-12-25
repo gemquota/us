@@ -720,15 +720,18 @@ function reminderFor(turnSince: string, turnPerson: Person): { level: number; la
   return found;
 }
 
-/* Love metre divider (Dayne, 2026-12-26): directly under the top
-   menu on Home, full width edge-to-edge as a divider bar, with its
-   text and percentage contained within the bar over the fill.
+/* Love metre divider (Dayne, 2026-12-26): at the very top of
+   Home, ABOVE the menu, full width edge-to-edge as a divider bar,
+   with its text and percentage contained within the bar over the
+   fill. It lives in the sticky top container so it stays the top
+   bar; the menu sits directly under it. The big heart Home button
+   overlaps the menu and the Riss/Dayne cards only — it never
+   reaches the metre, so the metre text runs centred in one line.
    Server-scored from every posted project — effort and cute/loving
    touches raise it, a long wait or a rushed piece drops it, and it
    slips while a turn sits waiting past 12 hours. The detail lines
-   (last move, waiting slip) sit under the Riss/Dayne cards below so
-   the cards stay directly under the bar; the gauge at the bar's
-   right end opens the score chart. */
+   (last move, waiting slip) sit under the cards' Start turn button;
+   the gauge at the bar's right end opens the score chart. */
 function LoveMeter({
   meter,
   onOpenScoreChart,
@@ -761,24 +764,16 @@ function LoveMeter({
               : "0 0 18px rgba(255,46,136,0.55)",
           }}
         />
-        {/* Text + percentage inside the bar, split either side of
-            the big heart Home button that overlaps the bar's
-            centre (Dayne, 2026-12-26), readable over both the
-            fill and the unfilled track. The percentage leads the
-            right side so it can never truncate away. */}
+        {/* Text + percentage inside the bar, centred in one line
+            (the heart no longer overlaps the metre), readable over
+            both the fill and the unfilled track. Right padding
+            keeps it clear of the gauge button. */}
         <p
           aria-hidden="true"
-          className="absolute left-2 right-1/2 top-1/2 mr-[48px] -translate-y-1/2 truncate text-right text-[12px] font-bold leading-none text-white sm:text-[13px]"
+          className="absolute inset-x-9 top-1/2 -translate-y-1/2 truncate text-center text-[12px] font-bold leading-none text-white sm:text-[13px]"
           style={{ textShadow: "0 1px 3px rgba(0,0,0,0.95), 0 0 7px rgba(0,0,0,0.85)" }}
         >
-          💗 Love metre
-        </p>
-        <p
-          aria-hidden="true"
-          className="absolute left-1/2 right-9 top-1/2 ml-[48px] -translate-y-1/2 truncate text-left text-[12px] font-bold leading-none text-white sm:text-[13px]"
-          style={{ textShadow: "0 1px 3px rgba(0,0,0,0.95), 0 0 7px rgba(0,0,0,0.85)" }}
-        >
-          {meter.score}%{meter.score > 100 ? " ✨" : ""} · {meter.label}<span className="hidden min-[480px]:inline"> {trendArrow}</span>
+          💗 Love metre · {meter.score}%{meter.score > 100 ? " ✨" : ""} · {meter.label}<span className="hidden min-[480px]:inline"> {trendArrow}</span>
         </p>
         <button
           type="button"
@@ -794,8 +789,10 @@ function LoveMeter({
   );
 }
 
-/* The detail that used to sit under the old metre, kept under the
-   Riss/Dayne cards so nothing separates the cards from the bar. */
+/* The metre detail, kept under the cards' Start turn button so
+   nothing separates the cards from the button attached to them.
+   No empty-state line (Dayne, 2026-12-26): with no projects yet
+   and no waiting slip, it renders nothing at all. */
 function LoveMeterDetail({
   meter,
   turnName,
@@ -805,15 +802,16 @@ function LoveMeterDetail({
 }) {
   const lastMove =
     meter.lastDelta === null || meter.lastPerson === null
-      ? "No projects yet — the first turn sets it moving."
+      ? null
       : meter.lastDelta > 0
         ? `${NAME[meter.lastPerson]}'s last project lifted it +${meter.lastDelta} — ${meter.lastReason}.`
         : meter.lastDelta < 0
           ? `${NAME[meter.lastPerson]}'s last project dropped it ${meter.lastDelta} — ${meter.lastReason}.`
           : `${NAME[meter.lastPerson]}'s last project held it steady — ${meter.lastReason}.`;
+  if (!lastMove && meter.waitingPenalty <= 0) return null;
   return (
     <div className="mt-2 text-center">
-      <p className="text-xs leading-relaxed text-[var(--dim)]">{lastMove}</p>
+      {lastMove && <p className="text-xs leading-relaxed text-[var(--dim)]">{lastMove}</p>}
       {meter.waitingPenalty > 0 && (
         <p className="mt-0.5 text-xs font-semibold text-[#ff7aa8]">
           It's slipped {meter.waitingPenalty} while {turnName}'s turn waits — posting stops the slide. 💗
@@ -823,12 +821,14 @@ function LoveMeterDetail({
   );
 }
 
-/* Riss | Dayne cards directly under the love metre divider
-   (Dayne, 2026-12-26): each card shows the person, whose turn it
-   is (highlighted), their piece count and latest piece from the
+/* Riss | Dayne cards directly under the menu (Dayne,
+   2026-12-26): each card shows the person, whose turn it is
+   (highlighted), their piece count and latest piece from the
    board data. The heart between them is the big Home button
-   overlapping down from the menu across the divider onto the
-   cards' seam. Tapping a card opens that person's pieces, same
+   overlapping down from the menu onto the cards' seam. The cards'
+   bottom corners are square because the Start turn button is
+   attached flush to their bottom edge, sharing the row's width
+   and radius. Tapping a card opens that person's pieces, same
    filter as the Create sheet. */
 function PersonCards({
   pieces,
@@ -853,7 +853,7 @@ function PersonCards({
             type="button"
             aria-label={`Open ${NAME[person]}'s pieces — ${mine.length} ${mine.length === 1 ? "piece" : "pieces"}${isTurn ? `, ${person === me ? "your" : "their"} turn` : ""}`}
             onClick={() => onOpenPieces(person)}
-            className="min-w-0 rounded-2xl border-2 bg-[var(--surface)] px-3 pb-3 pt-4 text-center"
+            className="min-w-0 rounded-t-2xl rounded-b-none border-2 bg-[var(--surface)] px-3 pb-3 pt-4 text-center"
             style={{
               borderColor: isTurn ? PERSON_COLOR[person] : "var(--border)",
               boxShadow: isTurn ? `0 0 22px ${PERSON_COLOR[person]}55` : undefined,
@@ -892,7 +892,8 @@ function PersonCards({
       })}
       {/* No decorative heart here: the heart between the cards IS
           the big Home button, overlapping down from the menu
-          (Dayne, 2026-12-26) — see the top menu. */}
+          (Dayne, 2026-12-26) — see the top menu. The Start turn
+          button attaches to this row's bottom edge in Home. */}
     </div>
   );
 }
@@ -7341,7 +7342,7 @@ function AboutPage({
             to answer it with an emoji.
           </AboutFact>
           <AboutFact title="Love metre">
-            The full-width divider bar under the menu on Home, scored from every posted project — effort, time and cute or loving
+            The full-width divider bar at the very top of Home, above the menu, scored from every posted project — effort, time and cute or loving
             touches lift it; long waits and rushed pieces let it slip, and it eases down while a
             turn sits past 12 hours. Bonus projects can top it up too, and it can spill past
             full when you're really showing up for each other. The Score chart (under Us at the top, and
@@ -14042,19 +14043,29 @@ export function App() {
           }}
         >
       <main className="relative mx-auto w-full min-w-0 max-w-2xl overflow-x-clip px-4 pb-32">
-        {/* Main menu at the very top, no header (Dayne,
-            2026-12-26): Dev · Create · ♥ Home · Us · More, home
+        {/* Love metre at the very top, ABOVE the menu, on Home
+            (Dayne, 2026-12-26), then the main menu directly under
+            it, no header: Dev · Create · ♥ Home · Us · More, home
             centre in a darker circle, Create/Us accent, Dev/More
             quieter outside. Create / Us / Dev / More open a sheet
             under the menu; Home goes straight home. A slim row
             under the menu keeps the current section and whose
-            turn it is visible. Sticky, always one tap away. */}
+            turn it is visible (hidden on Home). The metre is
+            Home-only and lives in this sticky container so it
+            stays the top bar; other sections keep their space.
+            Sticky, always one tap away. */}
         <div className="sticky top-0 z-30 -mx-4 border-b border-[var(--border)]/70 bg-[var(--bg)]/92 px-4 pb-2 pt-safe backdrop-blur-md">
+          {activeTab === "home" && data && (
+            <LoveMeter
+              meter={data.loveMeter}
+              onOpenScoreChart={() => goTo("score")}
+            />
+          )}
           <div data-nav-sheet>
             <nav
               aria-label="Space sections"
               role="tablist"
-              className="mt-2 grid grid-cols-5 items-end gap-1.5"
+              className={`${activeTab === "home" && data ? "mt-1" : "mt-2"} grid grid-cols-5 items-end gap-1.5`}
               onKeyDown={(e) => {
                 if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
                 const buttons = Array.from(
@@ -14075,13 +14086,16 @@ export function App() {
                 if (tab.id === "home") {
                   /* The BIG heart Home button (Dayne, 2026-12-26):
                      one large heart centred in the reserved middle
-                     cell, overlapping the menu bar above and the
+                     cell, overlapping the menu bar and the
                      Riss/Dayne cards below — the heart between the
                      cards IS this button, not a second decorative
-                     heart. Darker fill, circular accent border,
-                     turn dot preserved. It shrinks back into the
-                     menu row when a sheet opens or the page
-                     scrolls, so it never blocks sheet/card taps. */
+                     heart. It sits higher in the cell now the love
+                     metre is above the menu, so it overlaps menu +
+                     cards only and never covers the metre text.
+                     Darker fill, circular accent border, turn dot
+                     preserved. It shrinks back into the menu row
+                     when a sheet opens or the page scrolls, so it
+                     never blocks sheet/card taps. */
                   const small = openSheet !== null || heartScrolled;
                   return (
                     <span key={tab.id} className="relative block h-[73px] min-w-0">
@@ -14093,7 +14107,7 @@ export function App() {
                         aria-label="Home"
                         onClick={() => onParentTab(tab.id)}
                         className={`absolute left-1/2 z-40 flex -translate-x-1/2 flex-col items-center justify-center gap-0 rounded-full border-2 leading-none transition-all duration-300 ${
-                          small ? "top-0 h-14 w-14" : "top-[58px] h-[92px] w-[92px]"
+                          small ? "top-0 h-14 w-14" : "top-[30px] h-[92px] w-[92px]"
                         }`}
                         style={{
                           borderColor: "var(--accent)",
@@ -14197,9 +14211,9 @@ export function App() {
             {/* Slim status row: current section (breadcrumb) left,
                 whose turn it is right — the turn also dots the
                 home heart in that person's colour. Hidden on Home
-                (Dayne, 2026-12-26) so the love metre divider sits
+                (Dayne, 2026-12-26) so the Riss/Dayne cards sit
                 directly under the menu; there the turn reads on
-                the heart dot and the Riss/Dayne cards. */}
+                the heart dot and the cards. */}
             {activeTab !== "home" && (
             <div className="mt-1 flex items-center gap-2 px-1">
               <span className="min-w-0 flex-1 truncate text-[11px] font-semibold uppercase tracking-widest text-[var(--dim)]">
@@ -14430,17 +14444,17 @@ export function App() {
           aria-label="Home"
           className={activeTab === "home" ? "panel-in" : "hidden"}
         >
-        {/* Directly under the menu (Dayne, 2026-12-26): the love
-            metre as a full-width divider bar with its text and
-            percentage inside it, then the Riss and Dayne cards
-            with a heart between them. Home only — other sections
-            keep their space. */}
+        {/* Directly under the menu (Dayne, 2026-12-26): the Riss
+            and Dayne cards with the big heart Home button between
+            them, and the Start turn button attached flush to the
+            bottom of the two cards — full width of the card row,
+            square top corners, shared bottom radius. The love
+            metre itself is at the very top, above the menu. No
+            tagline / turn / posting-as text block: turn state
+            reads on the card highlight and the heart's turn dot.
+            Home only — other sections keep their space. */}
         {data && (
           <>
-            <LoveMeter
-              meter={data.loveMeter}
-              onOpenScoreChart={() => goTo("score")}
-            />
             <PersonCards
               pieces={data.pieces}
               turn={data.turn}
@@ -14450,11 +14464,37 @@ export function App() {
                 goTo("pieces");
               }}
             />
+            <button
+              type="button"
+              onClick={startTurn}
+              disabled={!myTurn}
+              aria-label={
+                myTurn
+                  ? turnStarted
+                    ? "Turn started — back to my piece"
+                    : `Start turn, ${NAME[data.me]}`
+                  : `Start turn — waiting for ${NAME[data.turn]}`
+              }
+              className="flex w-full items-center justify-center gap-2 rounded-b-2xl rounded-t-none border-2 border-t-0 px-6 py-3 text-lg font-bold text-white shadow-[0_8px_30px_rgba(255,46,136,0.45)] disabled:cursor-not-allowed disabled:opacity-45 disabled:shadow-none"
+              style={{
+                backgroundColor: turnStarted ? "var(--accent-red)" : "var(--accent)",
+                borderColor: turnStarted ? "var(--accent-red)" : "var(--accent)",
+              }}
+            >
+              {turnStarted ? <Check size={22} /> : <Play size={22} fill="currentColor" />}
+              {turnStarted ? "Turn started — back to my piece" : "Start turn"}
+            </button>
+            <p className="mx-auto mt-2 max-w-md text-center text-xs text-[var(--dim)]">
+              {myTurn
+                ? turnStarted
+                  ? "You're in — make your piece below, then post it to pass the turn on. 💗"
+                  : "Press it and you're straight into making your piece."
+                : `Only ${NAME[data.turn]} can start this one — the other tabs are yours anytime.`}
+            </p>
             <LoveMeterDetail meter={data.loveMeter} turnName={NAME[data.turn]} />
           </>
         )}
         <header className="pt-3 text-center">
-          {data && <p className="text-sm text-[var(--dim)]">{data.settings.tagline}</p>}
           {board.isPending && <p className="mt-6 text-[var(--dim)]">Opening your space…</p>}
           {board.error && (
             <div className="mt-6 rounded-2xl border border-[var(--accent-red)] bg-[var(--surface)] p-4">
@@ -14467,44 +14507,6 @@ export function App() {
           )}
           {data && (
             <>
-              <h1 className="font-hand mt-1 text-4xl font-bold leading-tight sm:text-5xl">
-                {myTurn ? `Your turn, ${NAME[data.me]}` : `${NAME[data.turn]}'s turn`}
-              </h1>
-              <p className="mt-1 text-sm text-[var(--dim)]">
-                {data.verified ? (
-                  <>
-                    You're posting as <strong style={{ color: PERSON_COLOR[data.me] }}>{NAME[data.me]}</strong>
-                    {" · "}
-                  </>
-                ) : (
-                  <>You're viewing read-only — this Space is just for Riss and Dayne, so open it from inside Muse as yourself to post or edit.{" · "}</>
-                )}
-                turn started {waitingFor(data.turnSince) === "just now" ? "just now" : `${waitingFor(data.turnSince)} ago`}
-              </p>
-              <button
-                type="button"
-                onClick={startTurn}
-                disabled={!myTurn}
-                aria-label={
-                  myTurn
-                    ? turnStarted
-                      ? "Turn started — back to my piece"
-                      : `Start turn, ${NAME[data.me]}`
-                    : `Start turn — waiting for ${NAME[data.turn]}`
-                }
-                className="mx-auto mt-3 flex w-full max-w-md items-center justify-center gap-2 rounded-full px-6 py-3 text-lg font-bold text-white shadow-[0_8px_30px_rgba(255,46,136,0.45)] disabled:cursor-not-allowed disabled:opacity-45 disabled:shadow-none"
-                style={{ backgroundColor: turnStarted ? "var(--accent-red)" : "var(--accent)" }}
-              >
-                {turnStarted ? <Check size={22} /> : <Play size={22} fill="currentColor" />}
-                {turnStarted ? "Turn started — back to my piece" : "Start turn"}
-              </button>
-              <p className="mx-auto mt-2 max-w-md text-xs text-[var(--dim)]">
-                {myTurn
-                  ? turnStarted
-                    ? "You're in — make your piece below, then post it to pass the turn on. 💗"
-                    : "Press it and you're straight into making your piece."
-                  : `Only ${NAME[data.turn]} can start this one — the other tabs are yours anytime.`}
-              </p>
               <LastProject
                 piece={data.pieces[0]}
                 piecesTitle={piecesTitle}

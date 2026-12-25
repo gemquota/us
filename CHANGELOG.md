@@ -22,6 +22,22 @@ snapshot of the lines ages by a commit.
 
 ## vD:0.1.0-1 — 25-12-2026 · dev 🐦
 
+- Love meter above menu, Start turn under cards (Dayne,
+  26-12-2026): the love metre divider moves to the very top of
+  Home, ABOVE the menu (full-width bar, text + percentage inside,
+  now centred in one line), with the menu directly under it. The
+  big heart Home button overlaps the menu and the Riss/Dayne
+  cards only — it no longer covers the metre. The text block
+  between the cards and the button is gone ("No projects yet…",
+  the tagline, "Riss's turn", "You're posting as… · turn started
+  …"); turn state reads on the card highlight and the heart's
+  turn dot. Start turn is attached flush to the bottom of the
+  two cards — full width of the card row, square top corners,
+  shared bottom radius, same action/label/enabled rules. The
+  metre's last-move/waiting-slip detail sits under the button
+  (no empty-state line). Menu, sheets, cards, SYNC drawer, data
+  and identity locks preserved.
+
 - Big heart Home button (Dayne, 26-12-2026): the heart between
   the Riss/Dayne cards IS the Home button — one large heart
   centred in the menu's reserved middle cell, overlapping the

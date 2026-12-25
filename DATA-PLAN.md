@@ -558,3 +558,31 @@
   tap-from-another-section. Push same source-only allowlist,
   commit "Big heart Home button overlapping menu and cards",
   fresh HEAD check first (09b0609 expected).
+
+## Love meter above menu + Start turn under cards (2026-12-26 03:51 AEST)
+- Dayne: love meter at the very top ABOVE the menu (full-width
+  divider, text+% inside), menu directly under it; remove the
+  Home text block ("No projects yet — the first turn sets it
+  moving.", tagline, "Riss's turn", "You're posting as Dayne ·
+  turn started 10 hr ago"); attach the Start turn button to the
+  bottom of the two Riss/Dayne cards. Implemented Home-only:
+  metre lives in the sticky top container above the menu nav
+  (stays the top bar), text centred in one line; big heart Home
+  button repositioned higher in its menu cell so it overlaps
+  menu + cards only, never the metre text, turn dot kept. Cards'
+  bottom corners square, Start turn flush under them full row
+  width with shared bottom radius, same startTurn action, label
+  and disabled-when-not-my-turn rule. Tagline/turn/posting-as
+  copy no longer renders on Home (tagline setting still editable
+  in Development; identity locks untouched, read-only notices
+  remain in Inbox/Log/About). Metre detail (last move / waiting
+  slip) kept under the button, empty-state line removed.
+  Menu/sheets/cards/drawer/data preserved. Probe 390 + 1440:
+  measured order metre > menu > cards > Start turn, removed copy
+  absent by text search, button state checked.
+- Push: source-only snapshot (same allowlist, secret/private
+  scan) to gemquota/us main, commit "Love meter above menu,
+  start turn under cards", fresh HEAD check first (74312d1
+  expected), fresh list_commits after; approval pending reported
+  pending, never landed. Ledger act_1efbd14c232eac5f, key
+  love-meter-top-start-turn-cards-push-2026-12-26.
