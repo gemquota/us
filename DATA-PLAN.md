@@ -526,3 +526,25 @@
   (spawnTask, token-gated confirmBranchOp with evidence SHA).
   Pub ops route via Riss's Muse; Gang never pushes to
   rissaann139/us.
+
+## Love meter divider + person cards (2026-12-26 03:13 AEST)
+- Dayne: directly under the menu, love meter full width as a
+  divider with text + percentage contained within it, then
+  directly under it two cards for Riss and Dayne with a heart
+  emoji between them. Implemented Home-only (Studio/Therapist
+  keep their space): edge-to-edge divider bar (label, score %,
+  trend arrow inside over the fill; gauge inside bar opens Score
+  chart), Riss | 💞 | Dayne cards (turn highlighted, piece count
+  + latest piece from board data, tap opens that person's
+  pieces). Old centred metre + Riss ♥ Dayne line removed;
+  last-move/waiting detail under cards; breadcrumb/turn row
+  hidden on Home only so divider touches menu, kept elsewhere;
+  turn dot on heart stays. Menu/sheets/badges/drawer/data/locks
+  preserved. Probe 390 + 1440: menu, meter text inside bar,
+  cards + heart, card tap + gauge driven, widths measured.
+- Push: source-only snapshot (same allowlist, secret/private
+  scan) to gemquota/us main, commit "Love meter divider under
+  menu, Riss/Dayne cards", fresh HEAD check first (538670d
+  verified), fresh list_commits after; approval pending
+  reported pending, never landed. Ledger act_04d4ecafdfebc55b,
+  key love-meter-divider-cards-push-2026-12-26.

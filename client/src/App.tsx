@@ -23,9 +23,7 @@ import {
   Gem,
   GitBranch,
   GitFork,
-  GripVertical,
-  ArrowUp,
-  Guitar,
+  GripVertical, Guitar,
   Heart,
   HeartHandshake,
   History,
@@ -722,20 +720,81 @@ function reminderFor(turnSince: string, turnPerson: Person): { level: number; la
   return found;
 }
 
-/* Love metre: server-scored from every posted project — effort and
-   cute/loving touches raise it, a long wait or a rushed piece drops it,
-   and it slips while a turn sits waiting past 12 hours. */
+/* Love metre divider (Dayne, 2026-12-26): directly under the top
+   menu on Home, full width edge-to-edge as a divider bar, with its
+   text and percentage contained within the bar over the fill.
+   Server-scored from every posted project — effort and cute/loving
+   touches raise it, a long wait or a rushed piece drops it, and it
+   slips while a turn sits waiting past 12 hours. The detail lines
+   (last move, waiting slip) sit under the Riss/Dayne cards below so
+   the cards stay directly under the bar; the gauge at the bar's
+   right end opens the score chart. */
 function LoveMeter({
   meter,
-  turnName,
   onOpenScoreChart,
 }: {
   meter: Board["loveMeter"];
-  turnName: string;
   onOpenScoreChart: () => void;
 }) {
+  const trendArrow =
+    meter.trend === "rising" ? "↗" : meter.trend === "falling" ? "↘" : "→";
   const trendText =
-    meter.trend === "rising" ? "↗ rising" : meter.trend === "falling" ? "↘ slipping" : "→ holding steady";
+    meter.trend === "rising" ? "rising" : meter.trend === "falling" ? "slipping" : "holding steady";
+  return (
+    <section aria-label="Love metre" className="-mx-4 w-[calc(100%+2rem)]">
+      <div
+        role="meter"
+        aria-label={`Love metre: ${meter.score} percent${meter.score > 100 ? ", overflowing past full" : ""}, ${meter.label}, ${trendText}`}
+        aria-valuemin={0}
+        aria-valuemax={Math.max(100, meter.score)}
+        aria-valuenow={meter.score}
+        className="relative h-10 overflow-hidden border-y border-[var(--border)] bg-black/70"
+      >
+        <div
+          aria-hidden="true"
+          className="absolute inset-y-0 left-0 transition-[width] duration-700 ease-out"
+          style={{
+            width: `${Math.min(100, meter.score)}%`,
+            background: "linear-gradient(90deg, var(--accent-red), var(--accent))",
+            boxShadow: meter.score > 100
+              ? "0 0 26px rgba(255,46,136,0.9)"
+              : "0 0 18px rgba(255,46,136,0.55)",
+          }}
+        />
+        {/* Text + percentage inside the bar, centred, readable over
+            both the fill and the unfilled track. */}
+        <p
+          aria-hidden="true"
+          className="absolute inset-0 flex items-center justify-center gap-1.5 truncate px-10 text-center text-[13px] font-bold leading-none text-white"
+          style={{ textShadow: "0 1px 3px rgba(0,0,0,0.95), 0 0 7px rgba(0,0,0,0.85)" }}
+        >
+          <span className="truncate">
+            💗 Love metre · {meter.label} · {meter.score}%{meter.score > 100 ? " ✨" : ""} {trendArrow}
+          </span>
+        </p>
+        <button
+          type="button"
+          aria-label="Open the score chart — how love metre points are won and lost"
+          onClick={onOpenScoreChart}
+          className="absolute right-0.5 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full text-white"
+          style={{ textShadow: "0 1px 3px rgba(0,0,0,0.95)", filter: "drop-shadow(0 1px 2px rgba(0,0,0,0.9))" }}
+        >
+          <Gauge size={16} aria-hidden="true" />
+        </button>
+      </div>
+    </section>
+  );
+}
+
+/* The detail that used to sit under the old metre, kept under the
+   Riss/Dayne cards so nothing separates the cards from the bar. */
+function LoveMeterDetail({
+  meter,
+  turnName,
+}: {
+  meter: Board["loveMeter"];
+  turnName: string;
+}) {
   const lastMove =
     meter.lastDelta === null || meter.lastPerson === null
       ? "No projects yet — the first turn sets it moving."
@@ -745,64 +804,90 @@ function LoveMeter({
           ? `${NAME[meter.lastPerson]}'s last project dropped it ${meter.lastDelta} — ${meter.lastReason}.`
           : `${NAME[meter.lastPerson]}'s last project held it steady — ${meter.lastReason}.`;
   return (
-    <section aria-label="Love metre" className="mx-auto mt-3 w-full max-w-md text-left">
-      <div className="flex items-baseline justify-between gap-2">
-        <p className="text-xs font-bold uppercase tracking-widest text-[var(--accent)]">
-          Love metre <span className="font-semibold normal-case tracking-normal text-[var(--dim)]">· {trendText}</span>
-        </p>
-        <p className="font-hand text-3xl font-bold leading-none" aria-hidden="true">
-          {meter.score}
-          <span className="text-xl text-[var(--dim)]">/100</span>
-          {meter.score > 100 && (
-            <span className="ml-1 text-lg text-[var(--accent)]">✨ +{meter.score - 100} over full</span>
-          )}
-        </p>
-      </div>
-      <div
-        role="meter"
-        aria-label={`Love metre: ${meter.score} out of 100${meter.score > 100 ? ", overflowing past full" : ""}, ${meter.label}, ${trendText}`}
-        aria-valuemin={0}
-        aria-valuemax={Math.max(100, meter.score)}
-        aria-valuenow={meter.score}
-        className="relative mt-1.5 h-6 overflow-hidden rounded-full border border-[var(--border)] bg-black/70"
-      >
-        <div
-          className="relative h-full rounded-full transition-[width] duration-700 ease-out"
-          style={{
-            width: `${Math.min(100, meter.score)}%`,
-            background: "linear-gradient(90deg, var(--accent-red), var(--accent))",
-            boxShadow: meter.score > 100
-              ? "0 0 26px rgba(255,46,136,0.9)"
-              : "0 0 18px rgba(255,46,136,0.55)",
-          }}
-        >
-          <Heart
-            size={15}
-            fill="currentColor"
-            className="absolute right-1.5 top-1/2 -translate-y-1/2 text-white"
-            aria-hidden="true"
-          />
-        </div>
-      </div>
-      <p className="font-hand mt-1 text-center text-2xl font-semibold leading-tight">{meter.label}</p>
-      <p className="text-center text-xs leading-relaxed text-[var(--dim)]">{lastMove}</p>
+    <div className="mt-2 text-center">
+      <p className="text-xs leading-relaxed text-[var(--dim)]">{lastMove}</p>
       {meter.waitingPenalty > 0 && (
-        <p className="mt-0.5 text-center text-xs font-semibold text-[#ff7aa8]">
+        <p className="mt-0.5 text-xs font-semibold text-[#ff7aa8]">
           It's slipped {meter.waitingPenalty} while {turnName}'s turn waits — posting stops the slide. 💗
         </p>
       )}
-      <p className="mt-2 text-center">
-        <button
-          type="button"
-          aria-label="Open the score chart"
-          onClick={onOpenScoreChart}
-          className="inline-flex items-center gap-1.5 rounded-full border border-[var(--accent)] bg-[var(--surface-2)] px-3.5 py-1.5 text-xs font-bold text-[var(--text)]"
-        >
-          <Gauge size={14} aria-hidden="true" className="text-[var(--accent)]" />
-          Score chart — how points are won &amp; lost
-        </button>
-      </p>
-    </section>
+    </div>
+  );
+}
+
+/* Riss | 💞 | Dayne cards directly under the love metre divider
+   (Dayne, 2026-12-26): each card shows the person, whose turn it
+   is (highlighted), their piece count and latest piece from the
+   board data; the heart emoji sits centred on the seam between
+   them. Tapping a card opens that person's pieces, same filter as
+   the Create sheet. */
+function PersonCards({
+  pieces,
+  turn,
+  me,
+  onOpenPieces,
+}: {
+  pieces: Piece[];
+  turn: Person;
+  me: Person;
+  onOpenPieces: (person: Person) => void;
+}) {
+  return (
+    <div className="relative mt-3 grid grid-cols-2 gap-3" role="group" aria-label="Riss and Dayne">
+      {(["riss", "dayne"] as const).map((person) => {
+        const mine = pieces.filter((piece) => piece.person === person);
+        const latest = mine[0];
+        const isTurn = turn === person;
+        return (
+          <button
+            key={person}
+            type="button"
+            aria-label={`Open ${NAME[person]}'s pieces — ${mine.length} ${mine.length === 1 ? "piece" : "pieces"}${isTurn ? `, ${person === me ? "your" : "their"} turn` : ""}`}
+            onClick={() => onOpenPieces(person)}
+            className="min-w-0 rounded-2xl border-2 bg-[var(--surface)] px-3 py-3 text-center"
+            style={{
+              borderColor: isTurn ? PERSON_COLOR[person] : "var(--border)",
+              boxShadow: isTurn ? `0 0 22px ${PERSON_COLOR[person]}55` : undefined,
+              background: isTurn
+                ? `linear-gradient(160deg, ${PERSON_COLOR[person]}26, var(--surface) 65%)`
+                : "var(--surface)",
+            }}
+          >
+            <span
+              className="font-hand block text-3xl font-bold leading-none"
+              style={{ color: PERSON_COLOR[person] }}
+            >
+              {NAME[person]}
+            </span>
+            <span
+              className="mt-1.5 inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-bold leading-tight"
+              style={
+                isTurn
+                  ? { borderColor: PERSON_COLOR[person], color: "#fff", background: PERSON_COLOR[person] }
+                  : { borderColor: "var(--border)", color: "var(--dim)" }
+              }
+            >
+              <span aria-hidden="true">{isTurn ? "●" : "○"}</span>
+              {isTurn ? (person === me ? "Your turn" : "Their turn") : "Waiting"}
+            </span>
+            <span className="mt-1.5 block text-xs font-semibold text-[var(--dim)]">
+              {mine.length} {mine.length === 1 ? "piece" : "pieces"}
+            </span>
+            <span className="mt-0.5 block truncate text-xs leading-snug text-[var(--dim)]">
+              {latest
+                ? `Latest: ${latest.title?.trim() || KIND_META[latest.kind].label} · ${waitingFor(latest.createdAt) === "just now" ? "just now" : `${waitingFor(latest.createdAt)} ago`}`
+                : "No pieces yet"}
+            </span>
+          </button>
+        );
+      })}
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute left-1/2 top-1/2 z-10 flex h-11 w-11 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--bg)] text-[22px] leading-none shadow-[0_4px_16px_rgba(0,0,0,0.6)]"
+      >
+        💞
+      </span>
+    </div>
   );
 }
 
@@ -7250,11 +7335,11 @@ function AboutPage({
             to answer it with an emoji.
           </AboutFact>
           <AboutFact title="Love metre">
-            Under your names, scored from every posted project — effort, time and cute or loving
+            The full-width divider bar under the menu on Home, scored from every posted project — effort, time and cute or loving
             touches lift it; long waits and rushed pieces let it slip, and it eases down while a
             turn sits past 12 hours. Bonus projects can top it up too, and it can spill past
             full when you're really showing up for each other. The Score chart (under Us at the top, and
-            linked under the metre on Home) explains points won and lost. Playful, never a verdict.
+            the gauge inside the metre bar on Home) explains points won and lost. Playful, never a verdict.
           </AboutFact>
           <AboutFact title="Bonus projects 📁">
             Projects made outside your individual turns, filed anytime in the bonus project
@@ -14066,7 +14151,11 @@ export function App() {
             </nav>
             {/* Slim status row: current section (breadcrumb) left,
                 whose turn it is right — the turn also dots the
-                home heart in that person's colour. */}
+                home heart in that person's colour. Hidden on Home
+                (Dayne, 2026-12-26) so the love metre divider sits
+                directly under the menu; there the turn reads on
+                the heart dot and the Riss/Dayne cards. */}
+            {activeTab !== "home" && (
             <div className="mt-1 flex items-center gap-2 px-1">
               <span className="min-w-0 flex-1 truncate text-[11px] font-semibold uppercase tracking-widest text-[var(--dim)]">
                 {activeTabLabel}
@@ -14087,6 +14176,7 @@ export function App() {
                 </span>
               )}
             </div>
+            )}
             {openSheet && (
               <div
                 id={`nav-sheet-${openSheet}`}
@@ -14295,20 +14385,31 @@ export function App() {
           aria-label="Home"
           className={activeTab === "home" ? "panel-in" : "hidden"}
         >
-        <header className="pt-4 text-center">
-          <p className="font-hand text-2xl font-semibold leading-none">
-            <span style={{ color: PERSON_COLOR.riss }}>Riss</span>
-            <Heart size={20} className="mx-2 inline text-[var(--accent-red)]" fill="currentColor" />
-            <span style={{ color: PERSON_COLOR.dayne }}>Dayne</span>
-          </p>
-          {data && (
+        {/* Directly under the menu (Dayne, 2026-12-26): the love
+            metre as a full-width divider bar with its text and
+            percentage inside it, then the Riss and Dayne cards
+            with a heart between them. Home only — other sections
+            keep their space. */}
+        {data && (
+          <>
             <LoveMeter
               meter={data.loveMeter}
-              turnName={NAME[data.turn]}
               onOpenScoreChart={() => goTo("score")}
             />
-          )}
-          {data && <p className="mt-1 text-sm text-[var(--dim)]">{data.settings.tagline}</p>}
+            <PersonCards
+              pieces={data.pieces}
+              turn={data.turn}
+              me={data.me}
+              onOpenPieces={(person) => {
+                setPiecesFilter(person);
+                goTo("pieces");
+              }}
+            />
+            <LoveMeterDetail meter={data.loveMeter} turnName={NAME[data.turn]} />
+          </>
+        )}
+        <header className="pt-3 text-center">
+          {data && <p className="text-sm text-[var(--dim)]">{data.settings.tagline}</p>}
           {board.isPending && <p className="mt-6 text-[var(--dim)]">Opening your space…</p>}
           {board.error && (
             <div className="mt-6 rounded-2xl border border-[var(--accent-red)] bg-[var(--surface)] p-4">
@@ -15223,7 +15324,7 @@ export function App() {
             </div>
 
             {/* Score chart: how the love metre gains and loses points —
-                linked from Us and from under the metre on Home. */}
+                linked from Us and from the gauge inside the metre bar on Home. */}
             <div
               role="tabpanel"
               aria-label="Score chart"

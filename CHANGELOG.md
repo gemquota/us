@@ -22,6 +22,23 @@ snapshot of the lines ages by a commit.
 
 ## vD:0.1.0-1 — 25-12-2026 · dev 🐦
 
+- Love meter divider under menu, Riss/Dayne cards (Dayne,
+  26-12-2026): directly under the top menu on Home, the love
+  metre is now a full-width divider bar edge-to-edge with its
+  text and percentage contained within the bar over the fill
+  (label, score %, trend arrow; gauge at the bar's right end
+  opens the score chart). Directly under it, two cards side by
+  side — Riss card, a 💞 heart emoji centred on the seam between
+  them, Dayne card — each showing the person, turn state (whose
+  turn highlighted in their colour), piece count and latest
+  piece; tapping a card opens that person's pieces. The old
+  centred metre and Riss ♥ Dayne line are gone (no duplicate);
+  the last-move/waiting-slip detail sits under the cards, and
+  the breadcrumb/turn row hides on Home so the divider touches
+  the menu (kept on other sections; turn dot on the heart
+  stays). Home only, so Studio/Therapist keep their space.
+  Menu, sheets, badges, SYNC drawer, data and locks preserved.
+
 - Two-column drawer switch, heart-centre top menu, feature
   branches segment, long-press reorder (Dayne, 26-12-2026):
   SYNC drawer segment 1 drops the three tabs — its title bar
