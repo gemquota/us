@@ -10340,6 +10340,94 @@ function syncDate(iso: string | null): string {
   });
 }
 
+/* dd-mm@hh:mm in Brisbane, for the pub/dev version lines. */
+function syncStamp(iso: string | null): string {
+  if (!iso) return "pending";
+  const parts = new Intl.DateTimeFormat("en-AU", {
+    timeZone: "Australia/Brisbane",
+    day: "2-digit",
+    month: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(new Date(iso));
+  const get = (type: string) =>
+    parts.find((part) => part.type === type)?.value ?? "??";
+  return `${get("day")}-${get("month")}@${get("hour")}:${get("minute")}`;
+}
+
+/* Dayne's pub/dev version lines, live: real HEAD short SHA, commit
+   link, owner link and Brisbane commit date per repo, read from
+   GitHub server-side. No HEAD yet reads "pending", never a fake
+   hash. Versions are fork-assigned (see CHANGELOG.md), not
+   upstream-declared. */
+function SyncVersionLines({ data }: { data: SyncState }) {
+  const line = (
+    label: string,
+    version: string,
+    repo: SyncState["repo"],
+    ownerMark: string,
+    log: boolean,
+  ) => {
+    const owner = repo.fullName.split("/")[0] ?? "";
+    const linkClass =
+      "font-semibold underline decoration-dotted underline-offset-2";
+    return (
+      <p className="font-mono text-[13px] leading-relaxed">
+        <a href={repo.url} target="_blank" rel="noreferrer" className={linkClass}>
+          {label} {version}
+        </a>{" "}
+        (
+        {repo.headSha ? (
+          <a
+            href={`${repo.url}/commit/${repo.headSha}`}
+            target="_blank"
+            rel="noreferrer"
+            className={linkClass}
+          >
+            {repo.headSha.slice(0, 7)}
+          </a>
+        ) : (
+          "pending"
+        )}
+        ){" "}
+        <a
+          href={`https://github.com/${owner}`}
+          target="_blank"
+          rel="noreferrer"
+          className={linkClass}
+          aria-label={`${owner} on GitHub`}
+        >
+          {ownerMark}
+        </a>{" "}
+        {syncStamp(repo.headAt)}
+        {log && (
+          <>
+            {" "}
+            <a
+              href={`${repo.url}/blob/main/CHANGELOG.md`}
+              target="_blank"
+              rel="noreferrer"
+              className={linkClass}
+            >
+              log
+            </a>
+          </>
+        )}
+      </p>
+    );
+  };
+  return (
+    <div
+      aria-label="Pub and dev versions"
+      className="mt-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5"
+    >
+      {line("pub 💞", data.pubVersion, data.repo, "💞", false)}
+      {line("dev 🐦", data.devVersion, data.forkRepo, "🐦", true)}
+    </div>
+  );
+}
+
 function syncStatusChip(status: SyncRun["status"]) {
   const label =
     status === "synced"
@@ -10504,6 +10592,7 @@ function SyncDrawer() {
                   pull and reports back here; everything already here
                   stays put.
                 </p>
+                {data && <SyncVersionLines data={data} />}
               </div>
               <button
                 type="button"

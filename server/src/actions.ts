@@ -2338,6 +2338,13 @@ const FORK_REPO = {
   fullName: "gemquota/us",
   url: "https://github.com/gemquota/us",
 };
+/* Pub/dev version lines (Dayne's format): no version scheme existed
+   upstream, so these are assigned in this fork, never presented as
+   upstream-declared. Suffix bumps per sync/dev change: -1 pub
+   baseline, -2 first dev change (SYNC drawer). CHANGELOG.md
+   explains the scheme; future syncs bump these constants. */
+const PUB_VERSION = "v0.1.0-1";
+const DEV_VERSION = "v0.1.0-2";
 /* Build provenance (DATA-PLAN.md): this fork was built from
    rissaann139/us at commit 36a0c57 "Push latest 💞 Space source",
    cloned 2026-12-25. That short SHA is the seeded last-pulled state
@@ -2391,6 +2398,8 @@ const syncStateResponse = z.object({
   /* This fork's own repo (gemquota/us): its live HEAD is the
      last-pushed commit; no HEAD yet means push pending. */
   forkRepo: syncRepoStateSchema,
+  pubVersion: z.string(),
+  devVersion: z.string(),
   target: z.object({ name: z.string(), slug: z.string() }),
   currentVersion: z.string(),
   status: z.enum(["idle", "pending", "running", "synced", "failed"]),
@@ -2602,6 +2611,8 @@ async function loadSyncState(
     canDownloadZip: personThemselves,
     repo,
     forkRepo,
+    pubVersion: PUB_VERSION,
+    devVersion: DEV_VERSION,
     target: SYNC_TARGET,
     currentVersion:
       lastSynced?.versionLabel ??

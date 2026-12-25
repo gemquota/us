@@ -54,6 +54,7 @@ const SOURCE_FILES = [
   "client/tsconfig.json",
   "server/tsconfig.json",
   "DATA-PLAN.md",
+  "CHANGELOG.md",
   "AGENTS.md",
   "drizzle/meta/_journal.json",
 ];

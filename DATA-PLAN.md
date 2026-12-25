@@ -72,3 +72,13 @@
   SYNC drawer shows its HEAD as "Last pushed" — or "push pending"
   honestly while the repo has no commit. No SHA is baked into source,
   so the pushed snapshot and this Space cannot disagree about it.
+- Second push (same day, reported): Dayne's pub/dev version-line format
+  ([pub 💞 v0.1.0-1] / [dev 🐦 v0.1.0-2], fork-assigned versions, live
+  HEAD links/dates in the drawer header) plus CHANGELOG.md added to the
+  source snapshot allowlist (44 files). First push had already landed
+  (81a0db6, verified by fresh GitHub read; provider added an empty
+  README.md initial commit 521eec) before this spec arrived, so the
+  changelog/version-line change goes up as a second snapshot commit on
+  main. README stays the provider's empty file — version lines live in
+  the drawer (live) and CHANGELOG.md, since a snapshot README cannot
+  carry its own commit hash.
