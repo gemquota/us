@@ -1,0 +1,74 @@
+# DATA-PLAN — 💞🐦🚧
+
+## Source
+- GitHub `rissaann139/us` (public), HEAD `36a0c57` "Push latest 💞 Space source",
+  cloned 2026-12-25 after Dayne's explicit go-ahead ("Go ahead — copy and build
+  rissaann139/us as 💞🐦🚧") following the execution-risk warning.
+- Copied verbatim: `client/src/App.tsx` (12,767 lines), `client/src/theme.css`,
+  `server/src/actions.ts` (4,860 lines, 59 actions), `server/src/schema.ts`
+  (23 tables), `drizzle/0001–0023` + journal. Scaffold-identical files
+  (api/main/build/tsconfigs) kept from this Space; `space.json`/title kept as
+  💞🐦🚧 / slug `revolving-hearts-bird-construction`.
+- `lucide-react` added via runtime dependency tool (0.469.0); source repo's
+  `file:` path into Riss's space-deps was not copied.
+- No secrets found in repo (grep for key/secret/password/token patterns: none);
+  no personal data rows in repo — data starts fresh/empty (board, notices,
+  drafts, therapy, inbox all empty; first turn defaults to Riss per source).
+
+## Identity rebind (only deliberate deviation)
+- Source: owner = Riss, Dayne = verified peer (`DAYNE_MUSE_ID`).
+- This copy: owner = Dayne, Riss = verified peer (`RISS_MUSE_ID` from Dayne's
+  Muse Network connection record for Ann Anne). Unverified as a peer-viewer ID
+  until Riss opens the shared copy; if unmatched she stays read-only and the
+  constant is the one-line fix.
+- `assertDayneOwnWork` exemption changed from `viewer.isOwner` to
+  `verifiedPerson === "riss"` — otherwise Dayne-as-owner would exempt his
+  delegate (Gang) and break the own-work rule.
+- All other locks unchanged: turn rule, maker-only edits, note comments,
+  solo-therapy privacy with no owner override, delegate refusals.
+
+## Long-term data behavior
+- `fireReminderAlarms` is designed for an every-minute silent schedule
+  (also called by the open page); install via artifact-action cron after build.
+- No sync with 💞 — this is a separate copy with its own database.
+
+## SYNC drawer (2026-12-25)
+- Ported from 💞🐦's vertical SYNC drawer, retargeted per Dayne to sync
+  via GitHub: source repo `rissaann139/us` (public; Riss's Muse pushes
+  latest 💞 source there — request sent separately, approval pending),
+  target this 💞🐦🚧 fork. No direct 💞→💞🐦🚧 pull.
+- Repo commits fetched server-side in `getSyncState` from the repo's
+  public GitHub commits Atom feed
+  (`https://github.com/rissaann139/us/commits.atom`; the unauthenticated
+  API was 403 rate-limited on this host's egress, feed verified 200 with
+  real HEAD `36a0c5756460c481bffe54dbf228ae2792ff644c`), cached 5 min
+  in-process with fetched-at shown; fetch failure shown plainly, no
+  invented SHA/diff.
+- Last-pulled seeded from build provenance above: `36a0c57`. Confirmed
+  pulls record the full pulled SHA via `confirmSync` single-use token.
+- Pull dispatch: `requestSync` records the run and `ctx.agent.spawnTask`
+  starts Gang to pull repo HEAD and rebuild this Space preserving data,
+  locks, identity rebind and the drawer; honest failure recording
+  (dispatch failure immediate, no-report-back failure after 2h).
+- Source zip: privileged allowlist reader over this Space's own source
+  files only; Riss/Dayne themselves only, never guest/delegate.
+
+## PUSH to gemquota/us (2026-12-25)
+- Dayne: "push my changes in 🚧 to gemquota/us". Repo verified by Gang
+  before dispatch: `gemquota/us` exists, public, default branch main,
+  empty (409 Git Repository is empty), description "🐦🚧 Canary
+  Development Fork of 💞 Muse Space. I love you, Riss. 💕".
+- Push is a source-only snapshot: the same allowlist as the source zip
+  (43 files: client/src, server/src, drizzle + named root config/docs).
+  No app.db/user data, pieces/notices content, solo therapy, inboxes,
+  drafts, chat history, secrets/tokens, icons/thumbnails, or
+  `*.muse-github-snapshot-sync.json` records. Secret/private scan run
+  before pushing (public repo); the only identifier in source is the
+  verified-peer Muse ID constant, same class as the one already in
+  public rissaann139/us — it grants nothing without platform-verified
+  viewer identity.
+- Drawer provenance is live, not hard-coded: `getSyncState` also fetches
+  `gemquota/us` commits (same GitHub Atom feed + 5-min cache), and the
+  SYNC drawer shows its HEAD as "Last pushed" — or "push pending"
+  honestly while the repo has no commit. No SHA is baked into source,
+  so the pushed snapshot and this Space cannot disagree about it.

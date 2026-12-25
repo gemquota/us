@@ -1,0 +1,101 @@
+@import url('https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Bebas+Neue&family=Caveat:wght@500;600;700&family=Lora:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Nunito+Sans:wght@400;600;700;800&family=Patrick+Hand&family=Playfair+Display:wght@600;700;800&family=Quicksand:wght@400;500;600;700&display=swap');
+@import "tailwindcss";
+@import "tailwindcss-safe-area";
+
+@theme {
+  --text-xs: 12px;
+  --text-xs--line-height: 16px;
+  --text-sm: 14px;
+  --text-sm--line-height: 20px;
+  --text-base: 16px;
+  --text-base--line-height: 24px;
+  --text-lg: 18px;
+  --text-lg--line-height: 28px;
+  --text-xl: 20px;
+  --text-xl--line-height: 28px;
+  --text-2xl: 24px;
+  --text-2xl--line-height: 32px;
+  --text-3xl: 30px;
+  --text-3xl--line-height: 36px;
+  --text-4xl: 36px;
+  --text-4xl--line-height: 40px;
+  --text-5xl: 48px;
+  --text-5xl--line-height: 52px;
+}
+
+:root {
+  color-scheme: dark;
+  /* Black, red and hot pink — the whole scheme, both system modes. */
+  --bg: #070203;
+  --surface: #160509;
+  --surface-2: #210710;
+  --text: #fff0f6;
+  --dim: #e79bb8;
+  --border: #5c1226;
+  --accent: #ff2e88;
+  --accent-red: #e01e2b;
+  --on-accent: #ffffff;
+  --radius: 14px;
+  --space-surface: var(--surface);
+  --space-surface-alt: var(--surface-2);
+  --space-muted: var(--dim);
+  --space-border: var(--border);
+  --space-accent: var(--accent);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #070203;
+    --surface: #160509;
+    --surface-2: #210710;
+    --text: #fff0f6;
+    --dim: #e79bb8;
+    --border: #5c1226;
+    --accent: #ff2e88;
+    --accent-red: #e01e2b;
+    --on-accent: #ffffff;
+  }
+}
+
+/* Heading font chosen in Development (Themes & fonts); Caveat until
+   changed. The therapy section pins --font-heading back to Caveat. */
+.font-hand {
+  font-family: var(--font-heading, "Caveat", "Segoe Script", cursive);
+}
+
+body {
+  background:
+    radial-gradient(ellipse 90% 340px at 50% -80px, rgba(224, 30, 43, 0.35), transparent 70%),
+    radial-gradient(ellipse 70% 300px at 85% 0%, rgba(255, 46, 136, 0.22), transparent 70%),
+    var(--bg);
+  background-attachment: fixed;
+}
+
+/* Tab panels and the Menu ease in when they open. */
+@keyframes panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.panel-in {
+  animation: panel-in 220ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .panel-in {
+    animation: none;
+  }
+}
+
+/* Phone tap targets: at least 36px tall. */
+@layer base {
+  button, [role="button"], select, summary, input:not([type="checkbox"], [type="radio"]) {
+    min-height: 2.25rem;
+  }
+}

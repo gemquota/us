@@ -1,0 +1,174 @@
+{
+  "version": "7",
+  "dialect": "sqlite",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "6",
+      "when": 1798165866765,
+      "tag": "0001_initial",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1798165866765,
+      "tag": "0002_shared_board_tables",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1798166432166,
+      "tag": "0003_animation_card_custom_tools_studio_help_learning",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1798166748967,
+      "tag": "0004_therapist_and_roasts",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1798167025200,
+      "tag": "0005_collage_pieces",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1798168517101,
+      "tag": "0006_tune_tempo_durations_bars",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1798169066178,
+      "tag": "0007_project_drafts",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1798169341011,
+      "tag": "0008_mini_book_pieces",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1798169940866,
+      "tag": "0009_tune_beats_per_bar",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1798170233704,
+      "tag": "0010_past_drafts_history",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1798171928167,
+      "tag": "0011_reminder_alarm_times",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1798171996376,
+      "tag": "0012_piece_emoji_reaction",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1798172055757,
+      "tag": "0013_alarm_delivery_token",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "6",
+      "when": 1798172127304,
+      "tag": "0014_turn_nudges",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "6",
+      "when": 1798172196458,
+      "tag": "0015_nudge_style",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "6",
+      "when": 1798172553595,
+      "tag": "0016_inbox_messages_and_space_log",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "6",
+      "when": 1798174783889,
+      "tag": "0017_themes_and_fonts",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "6",
+      "when": 1798175351596,
+      "tag": "0018_nudge_note",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "6",
+      "when": 1798176338786,
+      "tag": "0019_nudge_delivery_retries",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "6",
+      "when": 1798177239587,
+      "tag": "0020_note_comments",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "6",
+      "when": 1798178082285,
+      "tag": "0021_bonus_projects_and_love_meter_alerts",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "6",
+      "when": 1798180170304,
+      "tag": "0022_native_alarm_delivery_method",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "6",
+      "when": 1798180717238,
+      "tag": "0023_alarm_deliveries_per_recipient",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "6",
+      "when": 1798184787650,
+      "tag": "0024_sync_runs",
+      "breakpoints": true
+    }
+  ]
+}
