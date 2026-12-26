@@ -80,41 +80,108 @@ const PROMPTS = [
 ];
 
 /* Polyphonic tune steps: one entry per step, several notes at once —
-   "C4" (legacy), "piano:C4+E4+G4", "guitar:E2+G2+B2", "drums:kick+hat". */
+   "C4" (legacy), "piano:C4+E4+G4", "guitar:E2+G2+B2", "drums:kick+hat",
+   plus (2026-12-26, rests + piano roll) "rest" for a silent step and
+   "mix:piano:C4*8+~E4;guitar:G2*4;drums:kick" for a piano-roll slice:
+   "~" ties a note over from an earlier step, "*N" is its full length
+   in 16th notes. `notes` lists only notes that start in the step, so
+   rests and tied notes never inflate the note count. */
 const TUNE_INSTRUMENTS = ["piano", "guitar", "drums", "synth", "bass"] as const;
 const DRUM_NAMES = ["kick", "snare", "hat", "openhat", "clap", "tom", "crash", "shaker"];
-function parseTuneStep(step: string): { instrument: string; notes: string[] } | null {
-  const colon = step.indexOf(":");
-  let instrument = "piano";
-  let rest = step;
-  if (colon > 0) {
-    instrument = step.slice(0, colon).toLowerCase();
-    rest = step.slice(colon + 1);
-    if (!(TUNE_INSTRUMENTS as readonly string[]).includes(instrument)) return null;
+function parseTuneStep(
+  step: string,
+): { instrument: string; notes: string[]; canonical: string } | null {
+  const trimmed = step.trim();
+  if (trimmed.toLowerCase() === "rest") {
+    return { instrument: "rest", notes: [], canonical: "rest" };
   }
-  const notes = rest.split("+").map((n) => n.trim()).filter(Boolean);
-  if (notes.length === 0 || notes.length > 8) return null;
-  if (new Set(notes).size !== notes.length) return null;
-  if (instrument === "drums") {
-    return notes.every((n) => DRUM_NAMES.includes(n.toLowerCase()))
-      ? { instrument, notes: notes.map((n) => n.toLowerCase()) }
-      : null;
+  const groupTexts: Array<{ instrument: string; tokens: string }> = [];
+  if (trimmed.toLowerCase().startsWith("mix:")) {
+    for (const group of trimmed.slice(4).split(";")) {
+      const colon = group.indexOf(":");
+      if (colon <= 0) return null;
+      groupTexts.push({
+        instrument: group.slice(0, colon).trim().toLowerCase(),
+        tokens: group.slice(colon + 1),
+      });
+    }
+  } else {
+    const colon = trimmed.indexOf(":");
+    if (colon > 0) {
+      groupTexts.push({
+        instrument: trimmed.slice(0, colon).trim().toLowerCase(),
+        tokens: trimmed.slice(colon + 1),
+      });
+    } else {
+      groupTexts.push({ instrument: "piano", tokens: trimmed });
+    }
   }
-  const valid = notes.every((n) => {
-    const match = /^([A-G])(#?)([1-6])$/.exec(n.toUpperCase());
-    if (!match) return false;
-    const midi = (Number(match[3]) + 1) * 12 +
-      ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
-        .indexOf(`${match[1]}${match[2]}`);
-    return midi >= 36 && midi <= 84;
-  });
-  return valid ? { instrument, notes: notes.map((n) => n.toUpperCase()) } : null;
+  if (groupTexts.length === 0 || groupTexts.length > TUNE_INSTRUMENTS.length) {
+    return null;
+  }
+  const startingNotes: string[] = [];
+  const seen = new Set<string>();
+  const canonicalGroups: string[] = [];
+  let totalTokens = 0;
+  for (const group of groupTexts) {
+    if (!(TUNE_INSTRUMENTS as readonly string[]).includes(group.instrument)) {
+      return null;
+    }
+    const tokens = group.tokens.split("+").map((n) => n.trim()).filter(Boolean);
+    if (tokens.length === 0) return null;
+    totalTokens += tokens.length;
+    if (totalTokens > 16) return null;
+    const canonicalTokens: string[] = [];
+    for (const token of tokens) {
+      const match = /^(~?)(.+?)(?:\*(\d+))?$/.exec(token);
+      if (!match) return null;
+      const tied = match[1] === "~";
+      const rawName = (match[2] ?? "").trim();
+      const len16 = match[3] ? Number(match[3]) : null;
+      if (len16 !== null && (len16 < 1 || len16 > 384)) return null;
+      let name: string;
+      if (group.instrument === "drums") {
+        if (tied || len16 !== null) return null;
+        name = rawName.toLowerCase();
+        if (!DRUM_NAMES.includes(name)) return null;
+      } else {
+        name = rawName.toUpperCase();
+        const noteMatch = /^([A-G])(#?)([1-6])$/.exec(name);
+        if (!noteMatch) return null;
+        const midi = (Number(noteMatch[3]) + 1) * 12 +
+          ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
+            .indexOf(`${noteMatch[1]}${noteMatch[2]}`);
+        if (midi < 36 || midi > 84) return null;
+      }
+      const key = `${group.instrument}:${name}`;
+      if (seen.has(key)) return null;
+      seen.add(key);
+      if (!tied) startingNotes.push(name);
+      canonicalTokens.push(
+        `${tied ? "~" : ""}${name}${len16 !== null ? `*${len16}` : ""}`,
+      );
+    }
+    canonicalGroups.push(`${group.instrument}:${canonicalTokens.join("+")}`);
+  }
+  const first = groupTexts[0];
+  const canonical =
+    canonicalGroups.length === 1
+      ? first?.instrument === "piano" &&
+          canonicalGroups[0]?.startsWith("piano:") &&
+          !canonicalGroups[0].slice(6).includes("+") &&
+          !canonicalGroups[0].includes("~") &&
+          !canonicalGroups[0].includes("*")
+        ? canonicalGroups[0].slice(6)
+        : canonicalGroups[0] ?? "rest"
+      : `mix:${canonicalGroups.join(";")}`;
+  return {
+    instrument: groupTexts.length === 1 ? first?.instrument ?? "piano" : "mix",
+    notes: startingNotes,
+    canonical,
+  };
 }
 function normaliseTuneStep(step: string): string | null {
-  const parsed = parseTuneStep(step);
-  if (!parsed) return null;
-  if (parsed.instrument === "piano" && parsed.notes.length === 1) return parsed.notes[0] ?? null;
-  return `${parsed.instrument}:${parsed.notes.join("+")}`;
+  return parseTuneStep(step)?.canonical ?? null;
 }
 function countTuneNotes(steps: string[]): number {
   return steps.reduce((sum, step) => sum + (parseTuneStep(step)?.notes.length ?? 0), 0);
@@ -917,8 +984,18 @@ function parseNumbers(json: string | null): number[] {
   }
 }
 
-// Note durations the tune maker can set, in beats (a bar holds 4 beats).
-const TUNE_DURATIONS = [0.25, 0.5, 1, 1.5, 2, 3, 4];
+// Step durations in beats: the step sequencer picks from a scale
+// (sixteenth to whole note), and piano-roll slices can land on any
+// multiple of a sixteenth, so any positive multiple of 0.25 up to the
+// full 16-bar span is accepted; the bars check below bounds the total.
+function isValidTuneDuration(d: number): boolean {
+  return (
+    Number.isFinite(d) &&
+    d >= 0.25 &&
+    d <= 96 &&
+    Math.abs(d * 4 - Math.round(d * 4)) < 1e-9
+  );
+}
 const BEATS_PER_BAR = 4;
 
 const cardSchema = z.object({
@@ -2059,9 +2136,9 @@ const pieceInputSchema = z.object({
   link: z.string().trim().max(500).optional(),
   imageBase64: z.string().max(4_000_000).optional(),
   imageMime: z.enum(["image/png", "image/jpeg"]).optional(),
-  tuneNotes: z.array(z.string().trim().min(1).max(80)).max(256).optional(),
+  tuneNotes: z.array(z.string().trim().min(1).max(240)).max(512).optional(),
   tuneTempo: z.number().int().min(40).max(208).optional(),
-  tuneDurations: z.array(z.number()).max(256).optional(),
+  tuneDurations: z.array(z.number()).max(512).optional(),
   tuneBars: z.number().int().min(1).max(16).optional(),
   tuneBeatsPerBar: z.number().int().min(2).max(6).optional(),
   animationFramesBase64: z.array(z.string().max(900_000)).optional(),
@@ -2171,8 +2248,8 @@ async function prepareCreativeValues(ctx: Ctx, me: Person, args: PieceInput) {
     if (tuneDurations.length !== (args.tuneNotes ?? []).length) {
       throw new Error("Each note needs a duration — try adding the tune again.");
     }
-    if (tuneDurations.some((d) => !TUNE_DURATIONS.includes(d))) {
-      throw new Error("One of those note durations isn't on the scale — pick from sixteenth to whole note.");
+    if (tuneDurations.some((d) => !isValidTuneDuration(d))) {
+      throw new Error("One of those note durations isn't on the sixteenth-note grid — try adding the tune again.");
     }
     const totalBeats = tuneDurations.reduce((sum, d) => sum + d, 0);
     const bars = args.tuneBars ?? Math.max(1, Math.ceil(totalBeats / beatsPerBar));
@@ -6369,7 +6446,7 @@ function validateToolItems(kind: "words" | "prompts" | "lines" | "tune", items: 
     const bad = items.filter((i) => normaliseTuneStep(i) === null);
     if (bad.length) {
       throw new Error(
-        `Tune tools use note names like C4, chords like C4+E4+G4, or drums:kick+hat — "${bad[0]}" isn't one.`,
+        `Tune tools use note names like C4, chords like C4+E4+G4, drums:kick+hat, or rest for silence — "${bad[0]}" isn't one.`,
       );
     }
     if (countTuneNotes(items) < 3) throw new Error("A tune tool needs at least three notes.");

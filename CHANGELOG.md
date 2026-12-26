@@ -22,6 +22,29 @@ snapshot of the lines ages by a commit.
 
 ## vD:0.1.0-1 — 25-12-2026 · dev 🐦
 
+- Keyboard two octaves, rests, piano roll (Dayne, 26-12-2026):
+  the tune-maker keyboard now shows two octaves at once
+  (C4–C6 by default, labelled) with little < > buttons shifting
+  the window an octave at a time (clamped C2–C4 as the lowest
+  octave; synth follows, bass shows C2–C4). A dashed Rest
+  button records a silent step at the selected duration, shown
+  as a dashed Rest chip in the bar cards and silent in playback.
+  The piano icon opens a full-screen piano-roll modal: note
+  keys/names down the left edge (C2–C6, plus drum rows when
+  drums are in play), bar ruler on top, everything snapped to
+  16th notes. Drag a note's body to pick it up and move it
+  (pitch + time), drag the little handle at its far-right point
+  to make it longer/shorter, tap empty grid to add a note,
+  drag empty grid in Select mode to marquee-highlight a group
+  that then moves and resizes together (Scroll mode drags the
+  grid instead), Delete/Esc/arrows work too, and Play plays
+  from the modal. The roll edits the same tune as the step
+  sequencer — gaps are rests, sustained/overlapping notes are
+  written back as tied "mix:" slices with per-note lengths, so
+  playback sustains them; old pieces and drafts parse unchanged,
+  and the server accepts the new step forms and any
+  16th-multiple step duration.
+
 - Condense top dash, heart-outline Home (Dayne, 26-12-2026):
   the top main dash is tighter overall — love metre bar,
   menu row, Riss/Dayne cards and the attached Start turn

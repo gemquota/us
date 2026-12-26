@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { SafeAreaTopScrim, useSpaceViewer } from "@hatch/space-sdk/client";
 import { actionFields } from "@hatch/space-sdk/fields" with { type: "macro" };
@@ -24,6 +25,7 @@ import {
   GitBranch,
   GitFork,
   GripVertical, Guitar,
+  Hand,
   Heart,
   HeartHandshake,
   History,
@@ -40,6 +42,7 @@ import {
   Mail,
   Menu,
   MessageCircle,
+  Move,
   Music,
   NotebookPen,
   Palette,
@@ -328,12 +331,37 @@ const DRUM_LABEL: Record<string, string> = Object.fromEntries(
   DRUM_PADS.map((pad) => [pad.id, pad.label]),
 );
 
-const WHITE_KEYS = ["C4", "D4", "E4", "F4", "G4", "A4", "B4", "C5"];
-const BLACK_KEYS: Array<{ note: string; afterWhite: number }> = [
-  { note: "C#4", afterWhite: 0 }, { note: "D#4", afterWhite: 1 },
-  { note: "F#4", afterWhite: 3 }, { note: "G#4", afterWhite: 4 },
-  { note: "A#4", afterWhite: 5 },
-];
+/* The keyboard shows two octaves at once (C..B twice, plus the top C);
+   the < > buttons shift the whole window an octave at a time. The
+   window's lowest octave clamps to 2..4 so every key stays inside the
+   C2..C6 range the server accepts — notes outside the window are
+   untouched, just not shown until you shift back. */
+const MIN_KEYBOARD_OCTAVE = 2;
+const MAX_KEYBOARD_OCTAVE = 4;
+const WHITE_NOTE_NAMES = ["C", "D", "E", "F", "G", "A", "B"];
+function keyboardWhiteKeys(baseOctave: number): string[] {
+  const keys: string[] = [];
+  for (const octave of [baseOctave, baseOctave + 1]) {
+    for (const name of WHITE_NOTE_NAMES) keys.push(`${name}${octave}`);
+  }
+  keys.push(`C${baseOctave + 2}`);
+  return keys;
+}
+function keyboardBlackKeys(baseOctave: number): Array<{ note: string; afterWhite: number }> {
+  const keys: Array<{ note: string; afterWhite: number }> = [];
+  for (let octaveIndex = 0; octaveIndex < 2; octaveIndex++) {
+    const octave = baseOctave + octaveIndex;
+    const offset = octaveIndex * 7;
+    keys.push(
+      { note: `C#${octave}`, afterWhite: offset },
+      { note: `D#${octave}`, afterWhite: offset + 1 },
+      { note: `F#${octave}`, afterWhite: offset + 3 },
+      { note: `G#${octave}`, afterWhite: offset + 4 },
+      { note: `A#${octave}`, afterWhite: offset + 5 },
+    );
+  }
+  return keys;
+}
 const CHROMATIC = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
 function noteToMidi(note: string): number | null {
   const match = /^([A-G])(#?)(\d)$/.exec(note);
@@ -355,32 +383,101 @@ function transpose(note: string, semitones: number): string {
   return midi === null ? note : midiToNote(midi + semitones);
 }
 
-function parseStep(step: string): { instrument: Instrument; notes: string[] } {
-  const colon = step.indexOf(":");
-  if (colon > 0) {
-    const instrument = step.slice(0, colon) as Instrument;
-    if (INSTRUMENTS.some((i) => i.id === instrument)) {
-      return { instrument, notes: step.slice(colon + 1).split("+").filter(Boolean) };
+/* Step encoding (Dayne, 2026-12-26 — rests + piano roll):
+   - "rest"                       a silent step (a gap in the piano roll)
+   - "C4" / "piano:C4+E4" / "guitar:E2" / "drums:kick+hat"
+                                  the original forms, unchanged
+   - "mix:piano:C4*8+~E4;guitar:G2*4;drums:kick"
+                                  a piano-roll slice: several instruments
+                                  sounding in the same step, "~" = a note
+                                  tied over from an earlier step (still
+                                  sounding, not re-struck), "*N" = the
+                                  note's full length in 16th notes, so a
+                                  long note sustains across later steps
+                                  while shorter notes come and go.
+   Old pieces and drafts parse exactly as before. */
+const REST_STEP = "rest";
+type StepNote = {
+  instrument: Instrument;
+  note: string;
+  tied: boolean;
+  /** Full length in 16ths when the token carries one, else null. */
+  len16: number | null;
+};
+function parseStepDetailed(step: string): { rest: boolean; notes: StepNote[] } {
+  const trimmed = step.trim();
+  if (trimmed.toLowerCase() === REST_STEP) return { rest: true, notes: [] };
+  const groups: Array<{ instrument: Instrument; tokens: string }> = [];
+  if (trimmed.startsWith("mix:")) {
+    for (const group of trimmed.slice(4).split(";")) {
+      const colon = group.indexOf(":");
+      if (colon <= 0) continue;
+      const instrument = group.slice(0, colon) as Instrument;
+      if (INSTRUMENTS.some((i) => i.id === instrument)) {
+        groups.push({ instrument, tokens: group.slice(colon + 1) });
+      }
+    }
+  } else {
+    const colon = trimmed.indexOf(":");
+    const instrument = colon > 0 ? (trimmed.slice(0, colon) as Instrument) : null;
+    if (instrument && INSTRUMENTS.some((i) => i.id === instrument)) {
+      groups.push({ instrument, tokens: trimmed.slice(colon + 1) });
+    } else {
+      groups.push({ instrument: "piano", tokens: trimmed });
     }
   }
-  return { instrument: "piano", notes: [step] };
+  const notes: StepNote[] = [];
+  for (const group of groups) {
+    for (const token of group.tokens.split("+").filter(Boolean)) {
+      const match = /^(~?)(.+?)(?:\*(\d+))?$/.exec(token.trim());
+      if (!match) continue;
+      notes.push({
+        instrument: group.instrument,
+        note: match[2] ?? "",
+        tied: match[1] === "~",
+        len16: match[3] ? Number(match[3]) : null,
+      });
+    }
+  }
+  return { rest: false, notes };
+}
+function parseStep(step: string): { instrument: Instrument; notes: string[] } {
+  const { notes } = parseStepDetailed(step);
+  const starting = notes.filter((n) => !n.tied);
+  return {
+    instrument: starting[0]?.instrument ?? notes[0]?.instrument ?? "piano",
+    notes: starting.map((n) => n.note),
+  };
 }
 function encodeStep(instrument: Instrument, notes: string[]): string {
   if (instrument === "piano" && notes.length === 1) return notes[0] ?? "";
   return `${instrument}:${notes.join("+")}`;
 }
 function stepLabel(step: string): string {
-  const { instrument, notes } = parseStep(step);
-  const names =
-    instrument === "drums"
-      ? notes.map((n) => DRUM_LABEL[n] ?? n).join("+")
-      : notes.join("+");
-  if (instrument === "piano") return names;
-  const label = INSTRUMENTS.find((i) => i.id === instrument)?.label ?? instrument;
-  return `${label} ${names}`;
+  const { rest, notes } = parseStepDetailed(step);
+  if (rest) return "Rest";
+  const byInstrument = new Map<Instrument, string[]>();
+  for (const n of notes) {
+    const name = n.instrument === "drums" ? DRUM_LABEL[n.note] ?? n.note : n.note;
+    const list = byInstrument.get(n.instrument) ?? [];
+    list.push(n.tied ? `${name}~` : name);
+    byInstrument.set(n.instrument, list);
+  }
+  return [...byInstrument.entries()]
+    .map(([instrument, names]) => {
+      const joined = names.join("+");
+      if (instrument === "piano") return joined;
+      const label = INSTRUMENTS.find((i) => i.id === instrument)?.label ?? instrument;
+      return `${label} ${joined}`;
+    })
+    .join(" · ");
 }
 function countTuneNotes(steps: string[]): number {
-  return steps.reduce((sum, step) => sum + parseStep(step).notes.length, 0);
+  // Rests and tied-over notes are not new notes.
+  return steps.reduce(
+    (sum, step) => sum + parseStepDetailed(step).notes.filter((n) => !n.tied).length,
+    0,
+  );
 }
 
 let audioCtx: AudioContext | null = null;
@@ -520,20 +617,38 @@ function playDrum(pad: string, when = 0) {
   }
 }
 
-/** Every note in a step sounds together (guitar strums a hair apart). */
-function playStep(step: string, when = 0, dur = 0.55) {
-  const { instrument, notes } = parseStep(step);
-  notes.forEach((note, i) => {
-    if (instrument === "drums") playDrum(note, when);
-    else playTone(note, when + (instrument === "guitar" ? i * 0.014 : 0), dur, instrument);
-  });
+/** Every note starting in a step sounds together (guitar strums a hair
+    apart). Rests are silent; tied notes keep sounding from their start
+    step, whose "*N" length sets how long they sustain. */
+function playStep(step: string, when = 0, dur = 0.55, beatSecs = 0.55) {
+  const { rest, notes } = parseStepDetailed(step);
+  if (rest) return;
+  let strumIndex = 0;
+  for (const n of notes) {
+    if (n.tied) continue;
+    if (n.instrument === "drums") {
+      playDrum(n.note, when);
+    } else {
+      const noteDur =
+        n.len16 !== null
+          ? Math.max(0.12, (n.len16 / 4) * beatSecs * 0.97)
+          : dur;
+      playTone(
+        n.note,
+        when + (n.instrument === "guitar" ? strumIndex * 0.014 : 0),
+        noteDur,
+        n.instrument,
+      );
+    }
+    strumIndex += 1;
+  }
 }
 function playSequence(steps: string[], tempo = 110, durations?: number[]) {
   const beat = 60 / tempo; // tempo is BPM: seconds per beat
   let cursor = 0;
   steps.forEach((step, i) => {
     const beats = durations?.[i] ?? 1;
-    playStep(step, cursor, Math.max(0.15, beats * beat * 0.95));
+    playStep(step, cursor, Math.max(0.15, beats * beat * 0.95), beat);
     cursor += beats * beat;
   });
   return cursor * 1000;
@@ -612,6 +727,971 @@ function tuneSummary(
         .join(" · "),
     )
     .join("  |  ");
+}
+
+/* ---------------- piano roll ----------------
+   The roll edits the same tune the step sequencer shows: steps are
+   flattened to note events (start/length in 16ths) on open, and every
+   edit is written back as steps — gaps become rests, overlapping or
+   sustained notes become tied "mix:" slices. One source of truth. */
+type RollEvent = {
+  id: number;
+  instrument: Instrument;
+  note: string;
+  start16: number;
+  len16: number;
+};
+let rollEventSeq = 1;
+const ROLL_MIN_MIDI = 36; // C2
+const ROLL_MAX_MIDI = 84; // C6
+const ROLL_ROW_H = 26;
+const ROLL_LABEL_W = 58;
+const ROLL_COLORS: Record<Instrument, string> = {
+  piano: "#ff2e88",
+  guitar: "#ff8a3d",
+  drums: "#ffd166",
+  synth: "#b26bff",
+  bass: "#e01e2b",
+};
+
+function stepsToRollEvents(steps: string[], durations: number[]): RollEvent[] {
+  const events: RollEvent[] = [];
+  let cursor16 = 0;
+  steps.forEach((step, i) => {
+    const step16 = Math.max(1, Math.round((durations[i] ?? 1) * 4));
+    const { rest, notes } = parseStepDetailed(step);
+    if (!rest) {
+      for (const n of notes) {
+        if (n.tied) continue;
+        events.push({
+          id: rollEventSeq++,
+          instrument: n.instrument,
+          note: n.note,
+          start16: cursor16,
+          // A drum hit is a moment, however long its step was.
+          len16: n.instrument === "drums" ? 1 : Math.max(1, n.len16 ?? step16),
+        });
+      }
+    }
+    cursor16 += step16;
+  });
+  return events;
+}
+
+function rollEventsToSteps(
+  events: RollEvent[],
+  total16: number,
+): { steps: string[]; durations: number[] } {
+  const end16 = events.reduce((max, e) => Math.max(max, e.start16 + e.len16), 0);
+  const total = Math.max(total16, end16);
+  if (total <= 0) return { steps: [], durations: [] };
+  const boundaries = new Set<number>([0, total]);
+  for (const e of events) {
+    boundaries.add(Math.min(total, Math.max(0, e.start16)));
+    if (e.instrument !== "drums") {
+      boundaries.add(Math.min(total, Math.max(0, e.start16 + e.len16)));
+    }
+  }
+  const sorted = [...boundaries].sort((a, b) => a - b);
+  const steps: string[] = [];
+  const durations: number[] = [];
+  for (let i = 0; i + 1 < sorted.length; i++) {
+    const sliceStart = sorted[i] ?? 0;
+    const sliceEnd = sorted[i + 1] ?? sliceStart;
+    if (sliceEnd <= sliceStart) continue;
+    const groups = new Map<Instrument, string[]>();
+    const addToken = (instrument: Instrument, token: string) => {
+      const list = groups.get(instrument) ?? [];
+      list.push(token);
+      groups.set(instrument, list);
+    };
+    for (const e of events) {
+      if (e.instrument === "drums") {
+        if (e.start16 === sliceStart) addToken("drums", e.note);
+      } else if (e.start16 < sliceEnd && e.start16 + e.len16 > sliceStart) {
+        const tied = e.start16 < sliceStart;
+        const lengthMark =
+          !tied && e.len16 !== sliceEnd - sliceStart ? `*${e.len16}` : "";
+        addToken(e.instrument, `${tied ? "~" : ""}${e.note}${lengthMark}`);
+      }
+    }
+    let step: string;
+    if (groups.size === 0) {
+      step = REST_STEP;
+    } else if (groups.size === 1) {
+      const [instrument, tokens] = [...groups.entries()][0] ?? ["piano", []];
+      step =
+        instrument === "piano" && tokens.length === 1 && !tokens[0]?.includes("~") && !tokens[0]?.includes("*")
+          ? tokens[0] ?? REST_STEP
+          : `${instrument}:${tokens.join("+")}`;
+    } else {
+      step = `mix:${[...groups.entries()]
+        .map(([instrument, tokens]) => `${instrument}:${tokens.join("+")}`)
+        .join(";")}`;
+    }
+    // Merge neighbouring rests / fully-tied slices into one longer step;
+    // repeated struck notes never merge.
+    const prev = steps[steps.length - 1];
+    const mergeable =
+      prev === step &&
+      (step === REST_STEP ||
+        parseStepDetailed(step).notes.every((n) => n.tied));
+    if (mergeable) {
+      durations[durations.length - 1] =
+        (durations[durations.length - 1] ?? 0) + (sliceEnd - sliceStart) / 4;
+    } else {
+      steps.push(step);
+      durations.push((sliceEnd - sliceStart) / 4);
+    }
+  }
+  return { steps, durations };
+}
+
+function PianoRollModal({
+  steps,
+  durations,
+  capacityBeats,
+  beatsPerBar,
+  tempo,
+  instrument,
+  defaultLen16,
+  baseOctave,
+  setBaseOctave,
+  onChange,
+  onClose,
+}: {
+  steps: string[];
+  durations: number[];
+  capacityBeats: number;
+  beatsPerBar: number;
+  tempo: number;
+  instrument: Instrument;
+  defaultLen16: number;
+  baseOctave: number;
+  setBaseOctave: (octave: number) => void;
+  onChange: (steps: string[], durations: number[]) => void;
+  onClose: () => void;
+}) {
+  const capacity16 = Math.max(16, Math.round(capacityBeats * 4));
+  const [events, setEvents] = useState<RollEvent[]>(() =>
+    stepsToRollEvents(steps, durations),
+  );
+  const [total16, setTotal16] = useState(() =>
+    Math.round(totalBeats(durations) * 4),
+  );
+  const [selected, setSelected] = useState<number[]>([]);
+  const [cellW, setCellW] = useState(28);
+  const [mode, setMode] = useState<"select" | "scroll">("select");
+  const [marquee, setMarquee] = useState<{
+    x1: number;
+    y1: number;
+    x2: number;
+    y2: number;
+  } | null>(null);
+  const [playing, setPlaying] = useState(false);
+  const [showDrums] = useState(
+    () =>
+      instrument === "drums" ||
+      steps.some((s) =>
+        parseStepDetailed(s).notes.some((n) => n.instrument === "drums"),
+      ),
+  );
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const gridRef = useRef<HTMLDivElement | null>(null);
+  const eventsRef = useRef(events);
+  eventsRef.current = events;
+  const selectedRef = useRef(selected);
+  selectedRef.current = selected;
+  const totalRef = useRef(total16);
+  totalRef.current = total16;
+
+  type Drag = {
+    kind: "move" | "resize" | "marquee" | "tap";
+    pointerId: number;
+    startX: number;
+    startY: number;
+    orig: RollEvent[];
+    ids: number[];
+    moved: boolean;
+    additive: boolean;
+  };
+  const dragRef = useRef<Drag | null>(null);
+
+  const pitchedRows = ROLL_MAX_MIDI - ROLL_MIN_MIDI + 1;
+  const rows: Array<{
+    key: string;
+    label: string;
+    midi: number | null;
+    drum: string | null;
+    black: boolean;
+  }> = [];
+  for (let midi = ROLL_MAX_MIDI; midi >= ROLL_MIN_MIDI; midi--) {
+    const note = midiToNote(midi);
+    rows.push({
+      key: note,
+      label: note,
+      midi,
+      drum: null,
+      black: note.includes("#"),
+    });
+  }
+  if (showDrums) {
+    for (const pad of DRUM_PADS) {
+      rows.push({
+        key: `drum-${pad.id}`,
+        label: pad.label,
+        midi: null,
+        drum: pad.id,
+        black: false,
+      });
+    }
+  }
+  const gridW = capacity16 * cellW;
+  const gridH = rows.length * ROLL_ROW_H;
+
+  const rowOfEvent = (e: RollEvent): number => {
+    if (e.instrument === "drums") {
+      const index = DRUM_PADS.findIndex((p) => p.id === e.note);
+      return pitchedRows + Math.max(0, index);
+    }
+    const midi = noteToMidi(e.note) ?? 60;
+    return ROLL_MAX_MIDI - midi;
+  };
+
+  /** Local preview during a drag; commit writes back to the tune. */
+  const applyEvents = (next: RollEvent[], commit: boolean) => {
+    setEvents(next);
+    eventsRef.current = next;
+    if (commit) {
+      const end = next.reduce((max, e) => Math.max(max, e.start16 + e.len16), 0);
+      const nextTotal = Math.max(totalRef.current, end);
+      setTotal16(nextTotal);
+      totalRef.current = nextTotal;
+      const converted = rollEventsToSteps(next, nextTotal);
+      onChange(converted.steps, converted.durations);
+    }
+  };
+
+  const gridPoint = (clientX: number, clientY: number) => {
+    const rect = gridRef.current?.getBoundingClientRect();
+    if (!rect) return { x: 0, y: 0 };
+    return { x: clientX - rect.left, y: clientY - rect.top };
+  };
+
+  const previewEvent = (e: RollEvent) => {
+    if (e.instrument === "drums") playDrum(e.note);
+    else playTone(e.note, 0, Math.max(0.15, (e.len16 / 4) * (60 / tempo)), e.instrument);
+  };
+
+  const addNoteAt = (x: number, y: number) => {
+    const start16 = Math.min(
+      capacity16 - 1,
+      Math.max(0, Math.floor(x / cellW)),
+    );
+    const rowIndex = Math.min(
+      rows.length - 1,
+      Math.max(0, Math.floor(y / ROLL_ROW_H)),
+    );
+    const row = rows[rowIndex];
+    if (!row) return;
+    const isDrum = row.drum !== null;
+    const noteInstrument: Instrument = isDrum
+      ? "drums"
+      : instrument === "drums"
+        ? "piano"
+        : instrument;
+    const note = isDrum ? row.drum ?? "kick" : row.label;
+    const existing = eventsRef.current.find(
+      (e) =>
+        e.instrument === noteInstrument &&
+        e.note === note &&
+        e.start16 === start16,
+    );
+    if (existing) {
+      setSelected([existing.id]);
+      previewEvent(existing);
+      return;
+    }
+    const len16 = isDrum
+      ? 1
+      : Math.min(Math.max(1, defaultLen16), capacity16 - start16);
+    const created: RollEvent = {
+      id: rollEventSeq++,
+      instrument: noteInstrument,
+      note,
+      start16,
+      len16,
+    };
+    applyEvents([...eventsRef.current, created], true);
+    setSelected([created.id]);
+    previewEvent(created);
+  };
+
+  const clampMove = (orig: RollEvent[], ids: number[], d16: number, dRows: number) => {
+    const moving = orig.filter((e) => ids.includes(e.id));
+    if (moving.length === 0) return { d16: 0, dRows: 0 };
+    const minStart = Math.min(...moving.map((e) => e.start16));
+    const maxEnd = Math.max(...moving.map((e) => e.start16 + e.len16));
+    const clamped16 = Math.min(
+      capacity16 - maxEnd,
+      Math.max(-minStart, d16),
+    );
+    let minRows = -Infinity;
+    let maxRows = Infinity;
+    for (const e of moving) {
+      const row = rowOfEvent(e);
+      if (e.instrument === "drums") {
+        minRows = Math.max(minRows, pitchedRows - row);
+        maxRows = Math.min(maxRows, pitchedRows + DRUM_PADS.length - 1 - row);
+      } else {
+        minRows = Math.max(minRows, -row);
+        maxRows = Math.min(maxRows, pitchedRows - 1 - row);
+      }
+    }
+    const clampedRows = Math.min(maxRows, Math.max(minRows, dRows));
+    return { d16: clamped16, dRows: clampedRows };
+  };
+
+  const movedEvents = (drag: Drag, x: number, y: number): RollEvent[] => {
+    const rawD16 = Math.round((x - drag.startX) / cellW);
+    const rawDRows = Math.round((y - drag.startY) / ROLL_ROW_H);
+    const { d16, dRows } = clampMove(drag.orig, drag.ids, rawD16, rawDRows);
+    drag.moved = drag.moved || d16 !== 0 || dRows !== 0;
+    return drag.orig.map((e) => {
+      if (!drag.ids.includes(e.id)) return e;
+      if (e.instrument === "drums") {
+        const index = DRUM_PADS.findIndex((p) => p.id === e.note);
+        const nextPad = DRUM_PADS[Math.max(0, Math.min(DRUM_PADS.length - 1, index + dRows))];
+        return { ...e, start16: e.start16 + d16, note: nextPad?.id ?? e.note };
+      }
+      const midi = (noteToMidi(e.note) ?? 60) - dRows;
+      return { ...e, start16: e.start16 + d16, note: midiToNote(midi) };
+    });
+  };
+
+  const resizedEvents = (drag: Drag, x: number): RollEvent[] => {
+    const moving = drag.orig.filter((e) => drag.ids.includes(e.id));
+    if (moving.length === 0) return drag.orig;
+    const rawD = Math.round((x - drag.startX) / cellW);
+    const minLen = Math.min(...moving.map((e) => e.len16));
+    const maxEnd = Math.max(...moving.map((e) => e.start16 + e.len16));
+    const d = Math.min(capacity16 - maxEnd, Math.max(1 - minLen, rawD));
+    drag.moved = drag.moved || d !== 0;
+    return drag.orig.map((e) =>
+      drag.ids.includes(e.id) ? { ...e, len16: Math.max(1, e.len16 + d) } : e,
+    );
+  };
+
+  const onGridPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== undefined && e.button !== 0) return;
+    const { x, y } = gridPoint(e.clientX, e.clientY);
+    if (mode === "scroll") {
+      // Let the grid scroll natively; a still tap still adds a note.
+      dragRef.current = {
+        kind: "tap",
+        pointerId: e.pointerId,
+        startX: x,
+        startY: y,
+        orig: eventsRef.current,
+        ids: [],
+        moved: false,
+        additive: e.shiftKey,
+      };
+      return;
+    }
+    e.preventDefault();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    dragRef.current = {
+      kind: "marquee",
+      pointerId: e.pointerId,
+      startX: x,
+      startY: y,
+      orig: eventsRef.current,
+      ids: [],
+      moved: false,
+      additive: e.shiftKey || e.metaKey,
+    };
+    setMarquee({ x1: x, y1: y, x2: x, y2: y });
+  };
+
+  const onGridPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const drag = dragRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+    const { x, y } = gridPoint(e.clientX, e.clientY);
+    if (drag.kind === "marquee") {
+      if (Math.abs(x - drag.startX) > 6 || Math.abs(y - drag.startY) > 6) {
+        drag.moved = true;
+      }
+      setMarquee({ x1: drag.startX, y1: drag.startY, x2: x, y2: y });
+    } else if (drag.kind === "tap") {
+      if (Math.abs(x - drag.startX) > 8 || Math.abs(y - drag.startY) > 8) {
+        drag.moved = true;
+      }
+    }
+  };
+
+  const onGridPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    const drag = dragRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+    dragRef.current = null;
+    const { x, y } = gridPoint(e.clientX, e.clientY);
+    if (drag.kind === "tap") {
+      if (!drag.moved) addNoteAt(x, y);
+      return;
+    }
+    if (drag.kind !== "marquee") return;
+    setMarquee(null);
+    if (!drag.moved) {
+      addNoteAt(x, y);
+      return;
+    }
+    const left = Math.min(drag.startX, x);
+    const right = Math.max(drag.startX, x);
+    const top = Math.min(drag.startY, y);
+    const bottom = Math.max(drag.startY, y);
+    const hit = eventsRef.current
+      .filter((ev) => {
+        const evLeft = ev.start16 * cellW;
+        const evRight = (ev.start16 + ev.len16) * cellW;
+        const evTop = rowOfEvent(ev) * ROLL_ROW_H;
+        const evBottom = evTop + ROLL_ROW_H;
+        return evLeft < right && evRight > left && evTop < bottom && evBottom > top;
+      })
+      .map((ev) => ev.id);
+    setSelected(
+      drag.additive
+        ? [...new Set([...selectedRef.current, ...hit])]
+        : hit,
+    );
+  };
+
+  const beginNoteDrag = (
+    e: React.PointerEvent<HTMLElement>,
+    event: RollEvent,
+    kind: "move" | "resize",
+  ) => {
+    e.stopPropagation();
+    e.preventDefault();
+    if (e.button !== undefined && e.button !== 0) return;
+    const additive = e.shiftKey || e.metaKey;
+    let ids: number[];
+    if (additive && kind === "move") {
+      if (selectedRef.current.includes(event.id)) {
+        setSelected(selectedRef.current.filter((id) => id !== event.id));
+        return;
+      }
+      ids = [...selectedRef.current, event.id];
+      setSelected(ids);
+    } else if (selectedRef.current.includes(event.id)) {
+      ids = selectedRef.current;
+    } else {
+      ids = [event.id];
+      setSelected(ids);
+    }
+    e.currentTarget.setPointerCapture(e.pointerId);
+    const { x, y } = gridPoint(e.clientX, e.clientY);
+    dragRef.current = {
+      kind,
+      pointerId: e.pointerId,
+      startX: x,
+      startY: y,
+      orig: eventsRef.current,
+      ids,
+      moved: false,
+      additive,
+    };
+  };
+
+  const onNotePointerMove = (e: React.PointerEvent<HTMLElement>) => {
+    const drag = dragRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+    if (drag.kind !== "move" && drag.kind !== "resize") return;
+    const { x, y } = gridPoint(e.clientX, e.clientY);
+    applyEvents(
+      drag.kind === "move" ? movedEvents(drag, x, y) : resizedEvents(drag, x),
+      false,
+    );
+  };
+
+  const onNotePointerUp = (e: React.PointerEvent<HTMLElement>) => {
+    const drag = dragRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+    dragRef.current = null;
+    if (drag.moved) {
+      applyEvents(eventsRef.current, true);
+      const first = eventsRef.current.find((ev) => drag.ids.includes(ev.id));
+      if (first) previewEvent(first);
+    }
+  };
+
+  const onDragCancel = () => {
+    const drag = dragRef.current;
+    dragRef.current = null;
+    setMarquee(null);
+    if (drag && (drag.kind === "move" || drag.kind === "resize")) {
+      applyEvents(drag.orig, false);
+    }
+  };
+
+  const deleteSelected = () => {
+    if (selectedRef.current.length === 0) return;
+    applyEvents(
+      eventsRef.current.filter((e) => !selectedRef.current.includes(e.id)),
+      true,
+    );
+    setSelected([]);
+  };
+
+  const nudgeSelected = (d16: number, dRows: number, resize: boolean) => {
+    const ids = selectedRef.current;
+    if (ids.length === 0) return;
+    const drag: Drag = {
+      kind: resize ? "resize" : "move",
+      pointerId: -1,
+      startX: 0,
+      startY: 0,
+      orig: eventsRef.current,
+      ids,
+      moved: false,
+      additive: false,
+    };
+    const next = resize
+      ? resizedEvents(drag, d16 * cellW)
+      : movedEvents(drag, d16 * cellW, dRows * ROLL_ROW_H);
+    applyEvents(next, true);
+  };
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        if (selectedRef.current.length > 0) setSelected([]);
+        else onClose();
+      } else if (
+        (e.key === "Delete" || e.key === "Backspace") &&
+        selectedRef.current.length > 0
+      ) {
+        e.preventDefault();
+        deleteSelected();
+      } else if (e.key.startsWith("Arrow") && selectedRef.current.length > 0) {
+        e.preventDefault();
+        if (e.key === "ArrowLeft") nudgeSelected(-1, 0, e.shiftKey);
+        else if (e.key === "ArrowRight") nudgeSelected(1, 0, e.shiftKey);
+        else if (e.key === "ArrowUp") nudgeSelected(0, -1, false);
+        else if (e.key === "ArrowDown") nudgeSelected(0, 1, false);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cellW, capacity16]);
+
+  useEffect(() => {
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = previous;
+    };
+  }, []);
+
+  const scrollToOctave = (octave: number) => {
+    const topMidi = (octave + 3) * 12; // C of the window's top octave + 1
+    const row = Math.max(0, ROLL_MAX_MIDI - Math.min(ROLL_MAX_MIDI, topMidi));
+    if (scrollRef.current) {
+      scrollRef.current.scrollTop = Math.max(0, row * ROLL_ROW_H - 8);
+    }
+  };
+
+  useEffect(() => {
+    scrollToOctave(baseOctave);
+    // Only on open: later octave shifts scroll from the buttons.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const shiftOctave = (delta: number) => {
+    const next = Math.min(
+      MAX_KEYBOARD_OCTAVE,
+      Math.max(MIN_KEYBOARD_OCTAVE, baseOctave + delta),
+    );
+    setBaseOctave(next);
+    scrollToOctave(next);
+  };
+
+  const playRoll = () => {
+    const converted = rollEventsToSteps(eventsRef.current, totalRef.current);
+    if (converted.steps.length === 0) return;
+    setPlaying(true);
+    const ms = playSequence(converted.steps, tempo, converted.durations);
+    window.setTimeout(() => setPlaying(false), ms + 200);
+  };
+
+  const barCount = Math.max(1, Math.round(capacityBeats / beatsPerBar));
+  const toolBtn =
+    "inline-flex min-h-9 items-center gap-1 rounded-full border border-[var(--border)] bg-black/50 px-3 py-1.5 text-sm font-semibold text-[var(--text)] disabled:opacity-40";
+
+  // Portal to <body> so the modal sits above the floating Save/Help
+  // buttons instead of inside the tune maker's stacking context.
+  return createPortal(
+    <div
+      className="fixed inset-0 z-[80] bg-black/85 p-2 sm:p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Piano roll editor"
+    >
+      <div className="mx-auto flex h-full max-w-6xl flex-col rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <h3 className="font-hand flex items-center gap-2 text-3xl font-semibold leading-none">
+            <Piano size={22} className="text-[var(--accent)]" /> Piano roll
+          </h3>
+          <div
+            className="flex items-center gap-1"
+            role="group"
+            aria-label="Piano roll octave range"
+          >
+            <button
+              type="button"
+              aria-label="Shift piano roll octave range down"
+              disabled={baseOctave <= MIN_KEYBOARD_OCTAVE}
+              onClick={() => shiftOctave(-1)}
+              className={toolBtn}
+            >
+              <ChevronLeft size={16} />
+            </button>
+            <span
+              className="min-w-[4.6rem] text-center text-sm font-bold"
+              aria-live="polite"
+            >
+              C{baseOctave}–C{baseOctave + 2}
+            </span>
+            <button
+              type="button"
+              aria-label="Shift piano roll octave range up"
+              disabled={baseOctave >= MAX_KEYBOARD_OCTAVE}
+              onClick={() => shiftOctave(1)}
+              className={toolBtn}
+            >
+              <ChevronRight size={16} />
+            </button>
+          </div>
+          <div className="flex items-center gap-1" role="group" aria-label="Piano roll zoom">
+            <button
+              type="button"
+              aria-label="Zoom piano roll out"
+              disabled={cellW <= 16}
+              onClick={() => setCellW((w) => Math.max(16, w - 6))}
+              className={toolBtn}
+            >
+              <Minus size={15} />
+            </button>
+            <button
+              type="button"
+              aria-label="Zoom piano roll in"
+              disabled={cellW >= 46}
+              onClick={() => setCellW((w) => Math.min(46, w + 6))}
+              className={toolBtn}
+            >
+              <Plus size={15} />
+            </button>
+          </div>
+          <div className="flex items-center gap-1" role="group" aria-label="Piano roll drag mode">
+            <button
+              type="button"
+              aria-pressed={mode === "select"}
+              aria-label="Select mode — drag empty grid to highlight notes"
+              onClick={() => setMode("select")}
+              className={toolBtn}
+              style={
+                mode === "select"
+                  ? { background: "linear-gradient(90deg, var(--accent-red), var(--accent))", color: "#fff" }
+                  : undefined
+              }
+            >
+              <Move size={15} /> Select
+            </button>
+            <button
+              type="button"
+              aria-pressed={mode === "scroll"}
+              aria-label="Scroll mode — drag empty grid to scroll"
+              onClick={() => setMode("scroll")}
+              className={toolBtn}
+              style={
+                mode === "scroll"
+                  ? { background: "linear-gradient(90deg, var(--accent-red), var(--accent))", color: "#fff" }
+                  : undefined
+              }
+            >
+              <Hand size={15} /> Scroll
+            </button>
+          </div>
+          <div className="ml-auto flex items-center gap-1.5">
+            <button
+              type="button"
+              aria-label="Play tune from piano roll"
+              disabled={events.length === 0 || playing}
+              onClick={playRoll}
+              className="inline-flex min-h-9 items-center gap-1 rounded-full bg-[var(--accent-red)] px-3.5 py-1.5 text-sm font-bold text-white disabled:opacity-40"
+            >
+              <Play size={15} /> {playing ? "Playing…" : "Play"}
+            </button>
+            <button
+              type="button"
+              aria-label="Delete selected notes"
+              disabled={selected.length === 0}
+              onClick={deleteSelected}
+              className={toolBtn}
+            >
+              <Trash2 size={15} /> Delete
+              {selected.length > 0 ? ` ${selected.length}` : ""}
+            </button>
+            <button
+              type="button"
+              aria-label="Close piano roll"
+              onClick={onClose}
+              className={toolBtn}
+            >
+              <X size={16} /> Done
+            </button>
+          </div>
+        </div>
+        <p className="mt-1.5 text-xs text-[var(--dim)] sm:text-sm" aria-live="polite">
+          {selected.length > 0
+            ? `${selected.length} ${selected.length === 1 ? "note" : "notes"} selected — drag any selected note to move them together, drag a right-edge handle to resize them together.`
+            : "Tap empty grid to add a note. Drag a note to move it, drag its right edge to make it longer. In Select mode, drag empty grid to highlight a group. Everything snaps to 16ths; gaps are rests."}
+        </p>
+
+        <div
+          ref={scrollRef}
+          className="mt-2 min-h-0 flex-1 overflow-auto rounded-xl border border-[var(--border)] bg-black/60"
+          aria-label="Piano roll grid, scrollable"
+        >
+          <div style={{ width: ROLL_LABEL_W + gridW }}>
+            {/* Bar ruler */}
+            <div className="sticky top-0 z-30 flex h-7 bg-[#160509]">
+              <div
+                className="sticky left-0 z-40 flex shrink-0 items-center justify-center border-b border-r border-[var(--border)] bg-[#160509] text-[10px] font-bold text-[var(--dim)]"
+                style={{ width: ROLL_LABEL_W }}
+              >
+                note · bar
+              </div>
+              <div className="relative shrink-0 border-b border-[var(--border)]" style={{ width: gridW }}>
+                {Array.from({ length: barCount }, (_, bar) => (
+                  <span
+                    key={bar}
+                    className="absolute top-1 text-[11px] font-bold text-[var(--dim)]"
+                    style={{ left: bar * beatsPerBar * 4 * cellW + 4 }}
+                  >
+                    {bar + 1}
+                  </span>
+                ))}
+              </div>
+            </div>
+            <div className="flex">
+              {/* Note keys down the left edge */}
+              <div
+                className="sticky left-0 z-20 shrink-0 bg-[#160509]"
+                style={{ width: ROLL_LABEL_W }}
+                aria-label="Piano keys"
+              >
+                {rows.map((row) => (
+                  <button
+                    key={row.key}
+                    type="button"
+                    aria-label={
+                      row.drum
+                        ? `Preview drum ${row.label}`
+                        : `Preview note ${row.label}`
+                    }
+                    onClick={() => {
+                      if (row.drum) playDrum(row.drum);
+                      else
+                        playTone(
+                          row.label,
+                          0,
+                          0.5,
+                          instrument === "drums" ? "piano" : instrument,
+                        );
+                    }}
+                    className="flex w-full items-center justify-between border-b border-r border-[var(--border)] px-1.5 text-[11px] font-bold"
+                    style={{
+                      height: ROLL_ROW_H,
+                      minHeight: ROLL_ROW_H,
+                      background: row.drum
+                        ? "#2a1a05"
+                        : row.black
+                          ? "#0a0a0a"
+                          : "#fff0f6",
+                      color: row.drum
+                        ? "#ffd166"
+                        : row.black
+                          ? "#ffb9d4"
+                          : "#7a1030",
+                    }}
+                  >
+                    <span className="truncate">{row.label}</span>
+                    {!row.drum && row.label.startsWith("C") && !row.black ? (
+                      <span aria-hidden="true">●</span>
+                    ) : null}
+                  </button>
+                ))}
+              </div>
+
+              {/* The grid */}
+              <div
+                ref={gridRef}
+                data-piano-roll-grid=""
+                data-cell-w={cellW}
+                data-row-h={ROLL_ROW_H}
+                role="application"
+                aria-label={`Piano roll grid, ${capacity16} sixteenth-note columns. Tap to add a note, drag notes to move them.`}
+                className={`relative shrink-0 select-none ${mode === "select" ? "touch-none" : ""}`}
+                style={{
+                  width: gridW,
+                  height: gridH,
+                  backgroundImage: [
+                    `repeating-linear-gradient(90deg, rgba(255,46,136,0.5) 0 2px, transparent 2px ${cellW * beatsPerBar * 4}px)`,
+                    `repeating-linear-gradient(90deg, rgba(255,255,255,0.16) 0 1px, transparent 1px ${cellW * 4}px)`,
+                    `repeating-linear-gradient(90deg, rgba(255,255,255,0.05) 0 1px, transparent 1px ${cellW}px)`,
+                    `repeating-linear-gradient(0deg, rgba(255,255,255,0.07) 0 1px, transparent 1px ${ROLL_ROW_H}px)`,
+                  ].join(", "),
+                }}
+                onPointerDown={onGridPointerDown}
+                onPointerMove={onGridPointerMove}
+                onPointerUp={onGridPointerUp}
+                onPointerCancel={onDragCancel}
+              >
+                {rows.map((row, i) =>
+                  row.black || row.drum ? (
+                    <div
+                      key={row.key}
+                      aria-hidden="true"
+                      className="pointer-events-none absolute left-0 w-full"
+                      style={{
+                        top: i * ROLL_ROW_H,
+                        height: ROLL_ROW_H,
+                        background: row.drum
+                          ? "rgba(255,209,102,0.06)"
+                          : "rgba(255,255,255,0.045)",
+                      }}
+                    />
+                  ) : null,
+                )}
+                {events.map((event) => {
+                  const isSelected = selected.includes(event.id);
+                  const width = Math.max(14, event.len16 * cellW - 2);
+                  const label =
+                    event.instrument === "drums"
+                      ? DRUM_LABEL[event.note] ?? event.note
+                      : event.note;
+                  return (
+                    <div
+                      key={event.id}
+                      role="button"
+                      tabIndex={0}
+                      data-roll-note=""
+                      data-note={event.note}
+                      data-instrument={event.instrument}
+                      data-start16={event.start16}
+                      data-len16={event.len16}
+                      data-selected={isSelected ? "true" : "false"}
+                      aria-label={`${label} on ${event.instrument}, starts at sixteenth ${event.start16 + 1}, length ${event.len16} sixteenths${isSelected ? ", selected" : ""}. Drag to move, drag right edge to resize.`}
+                      aria-pressed={isSelected}
+                      className="absolute flex touch-none items-stretch overflow-hidden rounded-md text-[11px] font-bold"
+                      style={{
+                        left: event.start16 * cellW + 1,
+                        top: rowOfEvent(event) * ROLL_ROW_H + 2,
+                        width,
+                        height: ROLL_ROW_H - 4,
+                        minHeight: 0,
+                        background: ROLL_COLORS[event.instrument],
+                        color: event.instrument === "drums" ? "#3a2403" : "#fff",
+                        outline: isSelected ? "2px solid #fff" : "1px solid rgba(0,0,0,0.45)",
+                        outlineOffset: isSelected ? 1 : 0,
+                        boxShadow: isSelected
+                          ? "0 0 0 3px rgba(255,46,136,0.55)"
+                          : undefined,
+                        cursor: "grab",
+                        zIndex: isSelected ? 3 : 2,
+                      }}
+                      onPointerDown={(e) => beginNoteDrag(e, event, "move")}
+                      onPointerMove={onNotePointerMove}
+                      onPointerUp={onNotePointerUp}
+                      onPointerCancel={onDragCancel}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          setSelected([event.id]);
+                          previewEvent(event);
+                        }
+                      }}
+                    >
+                      <span className="pointer-events-none flex min-w-0 flex-1 items-center truncate px-1">
+                        {width >= 34 ? label : ""}
+                      </span>
+                      <span
+                        role="button"
+                        aria-label={`Resize ${label} — drag to make longer or shorter`}
+                        data-roll-resize=""
+                        className="flex shrink-0 touch-none items-center justify-center bg-black/30"
+                        style={{
+                          width: Math.min(16, Math.max(9, width * 0.45)),
+                          minHeight: 0,
+                          cursor: "ew-resize",
+                        }}
+                        onPointerDown={(e) => beginNoteDrag(e, event, "resize")}
+                        onPointerMove={onNotePointerMove}
+                        onPointerUp={onNotePointerUp}
+                        onPointerCancel={onDragCancel}
+                      >
+                        <GripVertical size={12} aria-hidden="true" />
+                      </span>
+                    </div>
+                  );
+                })}
+                {marquee && (
+                  <div
+                    aria-hidden="true"
+                    data-roll-marquee=""
+                    className="pointer-events-none absolute z-10 rounded border-2 border-dashed border-[var(--accent)] bg-[rgba(255,46,136,0.16)]"
+                    style={{
+                      left: Math.min(marquee.x1, marquee.x2),
+                      top: Math.min(marquee.y1, marquee.y2),
+                      width: Math.abs(marquee.x2 - marquee.x1),
+                      height: Math.abs(marquee.y2 - marquee.y1),
+                    }}
+                  />
+                )}
+                {events.length === 0 && (
+                  <p className="pointer-events-none absolute left-4 top-4 max-w-[16rem] rounded-xl bg-black/70 px-3 py-2 text-sm text-[var(--dim)]">
+                    Empty roll — tap the grid to place your first note.
+                  </p>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+        <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-[var(--dim)]">
+          <span aria-live="polite">
+            {events.length} {events.length === 1 ? "note" : "notes"} ·{" "}
+            {formatBeats(total16 / 4)} of {capacityBeats} beats written · gaps
+            play as rests
+          </span>
+          {selected.length > 0 && (
+            <button
+              type="button"
+              aria-label="Clear piano roll selection"
+              onClick={() => setSelected([])}
+              className={toolBtn}
+            >
+              Clear selection
+            </button>
+          )}
+          <span className="ml-auto hidden sm:inline">
+            Arrow keys nudge selected notes · Shift+←/→ resizes · Esc clears/closes
+          </span>
+        </div>
+      </div>
+    </div>,
+    document.body,
+  );
 }
 
 /* ---------------- small bits ---------------- */
@@ -5121,7 +6201,7 @@ const CUSTOM_TOOL_META: Record<CustomTool["kind"], { label: string; hint: string
   words: { label: "Word bank", hint: "One word or short phrase per line. Tapping one drops it into your draft." },
   prompts: { label: "Prompt pack", hint: "One prompt per line. Tapping one starts your piece with it." },
   lines: { label: "Line starters", hint: "One starter per line. Tapping one starts your piece with it." },
-  tune: { label: "Tune", hint: "Steps separated by spaces, like C4 E4 G4 — chords join notes with +, like C4+E4+G4, and drums:kick+hat works too. It can be played and posted as a tune." },
+  tune: { label: "Tune", hint: "Steps separated by spaces, like C4 E4 G4 — chords join notes with +, like C4+E4+G4, drums:kick+hat works too, and rest is a silent step. It can be played and posted as a tune." },
 };
 
 function CustomTools({
@@ -5400,6 +6480,10 @@ function Tools({
   const [chordMode, setChordMode] = useState(false);
   const [pendingNotes, setPendingNotes] = useState<string[]>([]);
   const [tunePanel, setTunePanel] = useState<"tempo" | "time" | "duration" | null>(null);
+  // Keyboard window: two octaves shown, lowest octave C4 by default
+  // (C4–C6), shifted an octave at a time with the < > buttons.
+  const [keyboardOctave, setKeyboardOctave] = useState(4);
+  const [pianoRollOpen, setPianoRollOpen] = useState(false);
   const selectedDuration =
     NOTE_DURATIONS[durationIndex] ?? NOTE_DURATIONS[2] ??
     { name: "Quarter note", beats: 1, symbol: "¼" };
@@ -5416,9 +6500,8 @@ function Tools({
     else playTone(note, 0, dur, instrument);
   };
 
-  /** Records one step — a single note, or several notes sounding together. */
-  const addStep = (notes: string[], stepInstrument: Instrument = instrument): boolean => {
-    if (notes.length === 0) return false;
+  /** Records one step at the selected duration, if it fits the bars. */
+  const recordStep = (step: string): boolean => {
     if (usedBeats >= capacityBeats) {
       setTuneMessage(
         `All ${tuneBars} ${tuneBars === 1 ? "bar is" : "bars are"} full — tap the ${tuneBeatsPerBar}/4 button to add more bars, or undo a step.`,
@@ -5432,9 +6515,21 @@ function Tools({
       return false;
     }
     setTuneMessage("");
-    setTuneNotes([...tuneNotes, encodeStep(stepInstrument, notes)]);
+    setTuneNotes([...tuneNotes, step]);
     setTuneDurations([...tuneDurations, selectedDuration.beats]);
     return true;
+  };
+
+  /** Records one step — a single note, or several notes sounding together. */
+  const addStep = (notes: string[], stepInstrument: Instrument = instrument): boolean => {
+    if (notes.length === 0) return false;
+    return recordStep(encodeStep(stepInstrument, notes));
+  };
+
+  /** Records a rest: a silent step of the selected duration. */
+  const addRest = () => {
+    setPendingNotes([]);
+    recordStep(REST_STEP);
   };
 
   const tapNote = (note: string) => {
@@ -5593,7 +6688,9 @@ function Tools({
         </div>
         <p className="mt-1 text-sm text-[var(--dim)]">
           Pick an instrument, tap notes to record them — switch Chord mode
-          on to record several notes at the same time.
+          on to record several notes at the same time. The keyboard shows
+          two octaves (&lt; &gt; shifts them), Rest adds silence, and the
+          piano icon opens the piano roll to drag notes around.
         </p>
 
         {tunePanel === "tempo" && (
@@ -5817,33 +6914,108 @@ function Tools({
           )}
         </div>
 
+        {/* Octave shift · rest · piano roll */}
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          {(instrument === "piano" || instrument === "synth" || instrument === "bass") && (
+            <div
+              className="flex items-center gap-1"
+              role="group"
+              aria-label="Keyboard octave range"
+            >
+              <button
+                type="button"
+                aria-label="Shift keyboard octave range down"
+                disabled={
+                  instrument === "bass" || keyboardOctave <= MIN_KEYBOARD_OCTAVE
+                }
+                onClick={() =>
+                  setKeyboardOctave((o) => Math.max(MIN_KEYBOARD_OCTAVE, o - 1))
+                }
+                className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-full border border-[var(--border)] bg-black/50 px-2 py-1.5 text-sm font-bold disabled:opacity-40"
+              >
+                <ChevronLeft size={16} />
+              </button>
+              <span
+                className="min-w-[4.6rem] text-center text-sm font-bold"
+                aria-live="polite"
+                aria-label={
+                  instrument === "bass"
+                    ? "Showing two octaves, C2 to C4"
+                    : `Showing two octaves, C${keyboardOctave} to C${keyboardOctave + 2}`
+                }
+              >
+                {instrument === "bass"
+                  ? "C2–C4"
+                  : `C${keyboardOctave}–C${keyboardOctave + 2}`}
+              </span>
+              <button
+                type="button"
+                aria-label="Shift keyboard octave range up"
+                disabled={
+                  instrument === "bass" || keyboardOctave >= MAX_KEYBOARD_OCTAVE
+                }
+                onClick={() =>
+                  setKeyboardOctave((o) => Math.min(MAX_KEYBOARD_OCTAVE, o + 1))
+                }
+                className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-full border border-[var(--border)] bg-black/50 px-2 py-1.5 text-sm font-bold disabled:opacity-40"
+              >
+                <ChevronRight size={16} />
+              </button>
+            </div>
+          )}
+          <button
+            type="button"
+            aria-label={`Add a rest step, ${selectedDuration.name.toLowerCase()}, ${beatWord(selectedDuration.beats)} of silence`}
+            onClick={addRest}
+            className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-dashed border-[var(--accent)] bg-black/50 px-3.5 py-1.5 text-sm font-bold text-[#ffb9d4]"
+          >
+            <Pause size={15} /> Rest · {selectedDuration.symbol}
+          </button>
+          <button
+            type="button"
+            aria-label="Open piano roll editor"
+            title="Piano roll"
+            onClick={() => setPianoRollOpen(true)}
+            className="ml-auto inline-flex min-h-9 items-center gap-1.5 rounded-full border border-[var(--border)] bg-black/50 px-3 py-1.5 text-sm font-bold text-[var(--text)]"
+          >
+            <Piano size={17} className="text-[var(--accent)]" /> Piano roll
+          </button>
+        </div>
+
         {instrument === "piano" && (
-          <div className="relative mt-3 flex h-36 select-none overflow-hidden rounded-xl border border-[var(--border)]">
-            {WHITE_KEYS.map((note) => (
+          <div
+            className="relative mt-2 flex h-40 select-none overflow-hidden rounded-xl border border-[var(--border)]"
+            aria-label={`Piano keyboard, two octaves C${keyboardOctave} to C${keyboardOctave + 2}`}
+          >
+            {keyboardWhiteKeys(keyboardOctave).map((note) => (
               <button
                 key={note}
                 type="button"
                 aria-label={`Play and add note ${note}`}
                 aria-pressed={chordMode ? pendingNotes.includes(note) : undefined}
                 onClick={() => tapNote(note)}
-                className={`flex flex-1 items-end justify-center border-r border-[#5c1226] pb-2 text-xs font-semibold text-[#7a1030] last:border-r-0 active:bg-[#ffb9d4] ${
+                className={`flex min-w-0 flex-1 items-end justify-center border-r border-[#5c1226] pb-2 text-[9px] font-bold text-[#7a1030] last:border-r-0 active:bg-[#ffb9d4] sm:text-[11px] ${
                   pendingNotes.includes(note) ? "bg-[#ff8fbf]" : "bg-[#fff0f6]"
                 }`}
               >
-                {note.replace("4", "").replace("5", "′")}
+                {note}
               </button>
             ))}
-            {BLACK_KEYS.map(({ note, afterWhite }) => (
+            {keyboardBlackKeys(keyboardOctave).map(({ note, afterWhite }) => (
               <button
                 key={note}
                 type="button"
                 aria-label={`Play and add note ${note}`}
                 aria-pressed={chordMode ? pendingNotes.includes(note) : undefined}
                 onClick={() => tapNote(note)}
-                className={`absolute top-0 z-10 h-24 -translate-x-1/2 rounded-b-lg active:bg-[#e01e2b] ${
+                className={`absolute top-0 z-10 h-24 -translate-x-1/2 rounded-b-md border border-[#5c1226] active:bg-[#e01e2b] ${
                   pendingNotes.includes(note) ? "bg-[#e01e2b]" : "bg-black"
                 }`}
-                style={{ left: `${((afterWhite + 1) / WHITE_KEYS.length) * 100}%`, width: "7.5%" }}
+                style={{
+                  left: `${((afterWhite + 1) / 15) * 100}%`,
+                  width: "4.2%",
+                  minWidth: 13,
+                }}
               />
             ))}
           </div>
@@ -5926,11 +7098,15 @@ function Tools({
         )}
 
         {(instrument === "synth" || instrument === "bass") && (
-          <div className="mt-3 grid grid-cols-4 gap-2 sm:grid-cols-7">
-            {(instrument === "synth"
-              ? [...CHROMATIC.map((n) => `${n}4`), "C5"]
-              : [...CHROMATIC.map((n) => `${n}2`), "C3"]
-            ).map((note) => {
+          <div className="mt-2 grid grid-cols-5 gap-1.5 sm:grid-cols-[repeat(13,minmax(0,1fr))]">
+            {(() => {
+              const base = instrument === "bass" ? 2 : keyboardOctave;
+              return [
+                ...CHROMATIC.map((n) => `${n}${base}`),
+                ...CHROMATIC.map((n) => `${n}${base + 1}`),
+                `C${base + 2}`,
+              ];
+            })().map((note) => {
               const selected = pendingNotes.includes(note);
               return (
                 <button
@@ -5939,7 +7115,7 @@ function Tools({
                   aria-label={`Play and add ${instrument} note ${note}`}
                   aria-pressed={chordMode ? selected : undefined}
                   onClick={() => tapNote(note)}
-                  className="rounded-2xl border px-1 py-4 text-sm font-bold"
+                  className="rounded-xl border px-0.5 py-3 text-xs font-bold sm:text-sm"
                   style={{
                     borderColor: selected ? "var(--accent)" : "var(--border)",
                     background: selected
@@ -5978,18 +7154,27 @@ function Tools({
                 <p className="mt-1 text-xs text-[var(--dim)]/70">empty</p>
               ) : (
                 <div className="mt-1 flex flex-wrap gap-1">
-                  {barNotes.map(({ note, beats, index }) => (
-                    <span
-                      key={index}
-                      className="rounded-full border border-[var(--border)] bg-black/60 px-2 py-0.5 text-xs font-semibold"
-                      title={`${stepLabel(note)}, ${beatWord(beats)}`}
-                    >
-                      {stepLabel(note)}
-                      {beats !== 1 && (
-                        <span className="text-[var(--dim)]"> · {formatBeats(beats)}</span>
-                      )}
-                    </span>
-                  ))}
+                  {barNotes.map(({ note, beats, index }) => {
+                    const isRest = parseStepDetailed(note).rest;
+                    return (
+                      <span
+                        key={index}
+                        data-tune-step={isRest ? "rest" : "note"}
+                        className={
+                          isRest
+                            ? "inline-flex items-center gap-1 rounded-full border border-dashed border-[var(--accent)] bg-black/60 px-2 py-0.5 text-xs font-semibold text-[#ffb9d4]"
+                            : "rounded-full border border-[var(--border)] bg-black/60 px-2 py-0.5 text-xs font-semibold"
+                        }
+                        title={`${stepLabel(note)}, ${beatWord(beats)}${isRest ? " of silence" : ""}`}
+                      >
+                        {isRest && <Pause size={11} aria-hidden="true" />}
+                        {stepLabel(note)}
+                        {beats !== 1 && (
+                          <span className="text-[var(--dim)]"> · {formatBeats(beats)}</span>
+                        )}
+                      </span>
+                    );
+                  })}
                 </div>
               )}
             </div>
@@ -6043,6 +7228,26 @@ function Tools({
           <p className="mt-1 text-xs text-[var(--dim)]">
             Add at least three notes to post it — a chord counts for all its notes.
           </p>
+        )}
+
+        {pianoRollOpen && (
+          <PianoRollModal
+            steps={tuneNotes}
+            durations={tuneDurations}
+            capacityBeats={capacityBeats}
+            beatsPerBar={tuneBeatsPerBar}
+            tempo={tempo}
+            instrument={instrument}
+            defaultLen16={Math.max(1, Math.round(selectedDuration.beats * 4))}
+            baseOctave={keyboardOctave}
+            setBaseOctave={setKeyboardOctave}
+            onChange={(nextSteps, nextDurations) => {
+              setTuneNotes(nextSteps);
+              setTuneDurations(nextDurations);
+              setTuneMessage("");
+            }}
+            onClose={() => setPianoRollOpen(false)}
+          />
         )}
 
         <h4 className="font-hand mt-5 text-2xl font-semibold">Chord ideas</h4>
@@ -7373,7 +8578,8 @@ function AboutPage({
             how to unblock it in your phone settings. Status shown is your phone's real answer.
           </AboutFact>
           <AboutFact title="Studio tools">
-            Mini tune maker (piano, guitar, drums, synth and bass, chords and several notes at
+            Mini tune maker (two-octave keyboard with octave shift, rests, a piano roll to
+            drag notes around, piano, guitar, drums, synth and bass, chords and several notes at
             once, tempo in BPM, note durations, bars and time signature), thesaurus and rhyme
             help, drawing pad, animation creator (onion skin, blank and copied frames, undo/redo,
             text, emoji and clip art, eraser, AI frame-by-frame — as many frames as you want),
